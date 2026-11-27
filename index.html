@@ -422,9 +422,10 @@ function printText(text,via){
     location.href='intent:'+encodeURIComponent(text+'\n\n\n\n')+'#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;';
   }else{
     // Courier New is 0.6em per character, so this font size makes the widest line fill the printable width.
-    // Page height follows the text, so the printer stops at the end of the bill.
+    // Page is the driver's roll size (e.g. 80 x 297 mm), always taller than wide: a short page made Chrome
+    // print sideways. The driver's "Paper Reduction: bottom margin" trims the unused paper.
     var cols=+S.settings.width||32,paper=cols>40?80:58,printable=cols>40?72:48,fs=printable/(cols*0.6);
-    var h=Math.ceil(text.split('\n').length*fs*1.25+16);
+    var h=Math.max(297,Math.ceil(text.split('\n').length*fs*1.25+16));
     $('#printArea').innerHTML='<pre>'+esc(text)+'</pre>';
     $('#pageStyle').textContent='@media print{@page{size:'+paper+'mm '+h+'mm;margin:0}#printArea pre{font-size:'+fs.toFixed(2)+'mm;line-height:1.25;width:'+printable+'mm;margin:4mm auto 0}}';
     window.print();
