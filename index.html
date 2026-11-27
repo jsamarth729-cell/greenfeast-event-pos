@@ -213,9 +213,10 @@ tfoot td{font-weight:700}
 <!-- Receipt -->
 <div class="modal" id="mRc"><div class="box">
   <pre class="rc" id="rcText"></pre>
-  <div class="acts"><button class="btn pri" id="rcPrint">Print</button><button class="btn" id="rcSys">System print</button></div>
-  <div class="acts"><input class="f" id="waNum" placeholder="Customer WhatsApp no. (optional)" inputmode="tel" style="flex:2"><button class="btn" id="rcWa">WhatsApp</button></div>
-  <button class="btn pri wide" id="rcNew" style="margin-top:12px">New order</button>
+  <div class="acts" style="margin-top:4px">
+    <button class="btn" id="rcNew" style="background:#fff;border:2px solid var(--line);padding:16px">Bill</button>
+    <button class="btn pri" id="rcPrint" style="padding:16px">Bill and Print</button>
+  </div>
 </div></div>
 
 <!-- Orders -->
@@ -351,7 +352,7 @@ tfoot td{font-weight:700}
 'use strict';
 var KEY='gfpos.v1';
 var IS_ANDROID=/Android/i.test(navigator.userAgent);
-var APP_VERSION='6';
+var APP_VERSION='7';
 var DEF_ADDR='3/24, Jawahar Nagar, Jaipur Bypass, Jaipur, Rajasthan 302004';
 var DEF={
   sv:2,
@@ -757,9 +758,9 @@ var rcOrder=null;
 function showReceipt(o,fresh){
   rcOrder=o;
   $('#rcText').textContent=receiptText(o);
-  $('#waNum').value='';
-  $('#rcNew').textContent=fresh?'New order':'Close';
-  $('#rcPrint').textContent=S.settings.printVia==='rawbt'?'Print (RawBT)':'Print';
+  // New bill: "Bill" finishes without printing, "Bill and Print" prints then finishes. Reprint from Orders: Close / Print.
+  $('#rcNew').textContent=fresh?'Bill':'Close';
+  $('#rcPrint').textContent=fresh?'Bill and Print':'Print';
   $('#mRc').classList.add('show');
 }
 
@@ -975,9 +976,7 @@ $('#modes').addEventListener('click',function(e){var b=e.target.closest('button'
 $('#cashGiven').addEventListener('input',updateChange);
 $('#payBack').addEventListener('click',function(){$('#mPay').classList.remove('show')});
 $('#paySave').addEventListener('click',finalize);
-$('#rcPrint').addEventListener('click',function(){if(rcOrder)printText(jobText(rcOrder))});
-$('#rcSys').addEventListener('click',function(){if(rcOrder)printText(receiptText(rcOrder),'system')});
-$('#rcWa').addEventListener('click',function(){if(rcOrder)whatsapp(receiptText(rcOrder),$('#waNum').value)});
+$('#rcPrint').addEventListener('click',function(){if(!rcOrder)return;$('#mRc').classList.remove('show');printText(jobText(rcOrder))});
 $('#rcNew').addEventListener('click',function(){$('#mRc').classList.remove('show')});
 $('#bOrders').addEventListener('click',function(){ordDay=null;renderOrders();openOv('oOrders')});
 $('#bSummary').addEventListener('click',function(){sumDay=null;renderSummary();openOv('oSummary')});
