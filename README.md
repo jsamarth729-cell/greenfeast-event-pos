@@ -1,5 +1,7 @@
 # Greenfeast Event POS (Plan B)
 
+**Live:** https://jsamarth729-cell.github.io/greenfeast-event-pos/
+
 A one-page billing app for a tab or laptop. Pick items, tap **Charge**, type the amount
 into the Pine Labs Payments app, tap **Payment received · Save**, and the receipt prints.
 Everything is saved on the device (localStorage), so a refresh or a closed tab loses nothing.
