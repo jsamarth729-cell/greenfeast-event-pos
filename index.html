@@ -302,7 +302,7 @@ tfoot td{font-weight:700}
 'use strict';
 var KEY='gfpos.v1';
 var IS_ANDROID=/Android/i.test(navigator.userAgent);
-var APP_VERSION='4';
+var APP_VERSION='5';
 var DEF_ADDR='3/24, Jawahar Nagar, Jaipur Bypass, Jaipur, Rajasthan 302004';
 var DEF={
   sv:2,
@@ -399,19 +399,21 @@ function buildMenu(){
 function discLabel(d){return d?(d.type==='pct'?(+d.val)+'%':'Rs '+(+d.val)):''}
 var CAKE='Orange Quinoa Cake';
 function isMeal(n){return /bowl|panini/i.test(n)}
-function offerValid(items,off){
-  if(!off)return false;
-  var it=items.filter(function(i){return i.name===off.item})[0];
-  if(!it)return false;
-  if(off.type==='2S')return isMeal(it.name);
-  if(off.type==='1S')return it.name===CAKE&&items.reduce(function(a,i){return a+i.qty},0)>=2;
-  return false;
+// The cart line that is free: 2 Stamp = the cheapest bowl/panini in the cart (re-picked whenever the cart changes),
+// 1 Stamp = the quinoa cake, only alongside at least one other unit.
+function cheapestMeal(items){return items.filter(function(i){return isMeal(i.name)}).sort(function(a,b){return a.price-b.price})[0]||null}
+function offerItem(items,off){
+  if(!off)return null;
+  if(off.type==='2S')return cheapestMeal(items);
+  if(off.type==='1S'){var c=items.filter(function(i){return i.name===CAKE})[0];return c&&items.reduce(function(a,i){return a+i.qty},0)>=2?c:null}
+  return null;
 }
+function offerValid(items,off){return !!offerItem(items,off)}
 function calc(items,d,off){
   var st=S.settings;
   var sum=items.reduce(function(a,i){return a+i.price*i.qty},0);
   // Stamp offer: one unit of off.item is free. It comes off first; a manual discount applies to the rest.
-  var offOk=offerValid(items,off),offPrice=offOk?items.filter(function(i){return i.name===off.item})[0].price:0,offVal=offPrice;
+  var offIt=offerItem(items,off),offOk=!!offIt,offPrice=offOk?offIt.price:0,offVal=offPrice;
   var base=sum-offVal,disc=0;
   if(d&&d.val>0)disc=d.type==='pct'?Math.round(base*Math.min(d.val,100)/100):Math.round(d.val*100);
   disc=Math.max(0,Math.min(disc,base));
@@ -431,7 +433,7 @@ function calc(items,d,off){
   }
   var rounded=Math.round(total/100)*100;
   return {sum:sum,disc:disc,discLabel:disc?discLabel(d):'',taxable:taxable,tax:tax,round:rounded-total,total:rounded,gst:p,incl:incl,exSum:exSum,exDisc:exDisc,
-    offer:offOk?off.type:'',offItem:offOk?off.item:'',offVal:offVal,offEx:offEx};
+    offer:offOk?off.type:'',offItem:offOk?offIt.name:'',offVal:offVal,offEx:offEx};
 }
 function exRate(price,p){return Math.round(price*100/(100+p))}
 function cartItems(){
@@ -670,13 +672,9 @@ function renderOffer(){
   var items=cartItems(),pick='',msg='',ok=false;
   document.querySelectorAll('#offType button').forEach(function(b){b.classList.toggle('sel',b.dataset.o===offSel.type)});
   if(offSel.type==='2S'){
-    var meals=items.filter(function(i){return isMeal(i.name)});
-    if(!meals.length)msg='Add the bowl or panini they want first.';
-    else{
-      if(!meals.some(function(i){return i.name===offSel.item}))offSel.item=meals[0].name;
-      pick=meals.map(function(i){return '<button data-i="'+esc(i.name)+'"'+(i.name===offSel.item?' class="sel"':'')+'>'+esc(i.name)+'<br><small>'+R(i.price)+'</small></button>'}).join('');
-      msg='Free: '+offSel.item+' ('+R(MAP[offSel.item].price)+')';ok=true;
-    }
+    var meal=cheapestMeal(items);
+    if(!meal)msg='Add the bowl or panini they want first.';
+    else{offSel.item=meal.name;msg='Free: '+meal.name+' ('+R(meal.price)+')';ok=true}
   }else if(offSel.type==='1S'){
     offSel.item=CAKE;
     if(!MAP[CAKE])msg=CAKE+' is not on the menu.';
