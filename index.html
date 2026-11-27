@@ -380,14 +380,21 @@ function calc(items,d){
   if(d&&d.val>0)disc=d.type==='pct'?Math.round(sum*Math.min(d.val,100)/100):Math.round(d.val*100);
   disc=Math.max(0,Math.min(disc,sum));
   var net=sum-disc;
-  var p=parseFloat(st.gst)||0,incl=!!st.incl,taxable=net,tax=0,total=net;
+  var p=parseFloat(st.gst)||0,incl=!!st.incl,taxable=net,tax=0,total=net,exSum=0,exDisc=0;
   if(p>0){
-    if(incl){taxable=Math.round(net*100/(100+p));tax=net-taxable}
+    if(incl){
+      // The bill shows each rate before GST (249 -> 237.14); GST is then added back so the total is the menu price.
+      // taxable = the printed lines exactly; GST absorbs the paise rounding.
+      items.forEach(function(i){exSum+=exRate(i.price,p)*i.qty});
+      if(disc)exDisc=d.type==='pct'?Math.round(exSum*Math.min(d.val,100)/100):Math.round(disc*100/(100+p));
+      taxable=exSum-exDisc;tax=net-taxable;
+    }
     else{tax=Math.round(net*p/100);total=net+tax}
   }
   var rounded=Math.round(total/100)*100;
-  return {sum:sum,disc:disc,discLabel:disc?discLabel(d):'',taxable:taxable,tax:tax,round:rounded-total,total:rounded,gst:p,incl:incl};
+  return {sum:sum,disc:disc,discLabel:disc?discLabel(d):'',taxable:taxable,tax:tax,round:rounded-total,total:rounded,gst:p,incl:incl,exSum:exSum,exDisc:exDisc};
 }
+function exRate(price,p){return Math.round(price*100/(100+p))}
 function cartItems(){
   return Object.keys(S.cart).filter(function(n){return MAP[n]&&S.cart[n]>0})
     .map(function(n){return {name:n,price:MAP[n].price,qty:S.cart[n]}});
@@ -426,14 +433,16 @@ function receiptText(o){
   out.push(pad('Token: '+o.seq,fmtTime(o.ts).slice(9),W));
   if(o.void)out.push(center('*** VOID - NOT A VALID BILL ***',W));
   out.push(L);
+  // o.ex: bills saved since rates are shown before GST; older bills reprint as they were issued
   o.items.forEach(function(i){
+    var r=o.ex?exRate(i.price,o.gst):i.price;
     wrap(ascii(i.name),W).forEach(function(x){out.push(x)});
-    out.push(pad('  '+i.qty+' x '+M(i.price),M(i.qty*i.price),W));
+    out.push(pad('  '+i.qty+' x '+M(r),M(i.qty*r),W));
   });
   out.push(L);
   if(o.disc){
-    out.push(pad('Item total',M(o.sum),W));
-    out.push(pad('Discount ('+o.discLabel+')','-'+M(o.disc),W));
+    out.push(pad('Item total',M(o.ex?o.exSum:o.sum),W));
+    out.push(pad('Discount ('+o.discLabel+(o.ex&&o.discLabel.indexOf('Rs')===0?' incl GST':'')+')','-'+M(o.ex?o.exDisc:o.disc),W));
   }
   if(o.gst>0){
     var c=Math.round(o.tax/2),s=o.tax-c,h=String(o.gst/2);
@@ -445,7 +454,7 @@ function receiptText(o){
   out.push(pad('TOTAL','Rs '+M(o.total),W));
   out.push(pad('Paid by',ascii(o.mode+(o.ref?' '+o.ref:'')),W));
   if(o.cash&&o.cash>o.total)out.push(pad('Cash / change',M(o.cash)+' / '+M(o.cash-o.total),W));
-  if(o.gst>0&&o.incl)out.push(center('(Prices inclusive of GST)',W));
+  if(o.gst>0&&o.incl&&!o.ex)out.push(center('(Prices inclusive of GST)',W));
   out.push(L);
   if(st.footer)wrap(ascii(st.footer),W).forEach(function(x){out.push(center(x,W))});
   return out.join('\n');
@@ -476,9 +485,9 @@ function printText(text,via){
     // Courier New is 0.6em per character, so this font size makes the widest line fill the printable width.
     // Page is the driver's roll size (e.g. 80 x 297 mm), always taller than wide: a short page made Chrome
     // print sideways. The driver's "Paper Reduction: bottom margin" trims the unused paper.
-    // Text area is 68 mm (80 mm paper) / 46 mm (58 mm), 2 mm / 1 mm in from the left: a 72 mm area centred
-    // on the page lost the last character on the Epson TM-T82II.
-    var cols=+S.settings.width||32,paper=cols>=36?80:58,printable=cols>=36?68:46,left=cols>=36?2:1,fs=printable/(cols*0.6);
+    // Text area is 68 mm (80 mm paper) / 46 mm (58 mm), 4.5 mm / 1 mm in from the left. Measured on the
+    // Epson TM-T82II: a 4-76 mm area lost the last character on the right, a 2-70 mm area half a character on the left.
+    var cols=+S.settings.width||32,paper=cols>=36?80:58,printable=cols>=36?68:46,left=cols>=36?4.5:1,fs=printable/(cols*0.6);
     var parts=text.split('\f');
     var maxLines=Math.max.apply(null,parts.map(function(t){return t.split('\n').length}));
     var h=Math.max(297,Math.ceil(maxLines*fs*1.25+16));
@@ -578,7 +587,7 @@ function finalize(){
   busy=true;$('#paySave').disabled=true;
   var c=calc(items,S.disc),seq=S.nextNo;
   var o={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),seq:seq,no:S.settings.prefix+two3(seq),ts:Date.now(),
-    items:items,sum:c.sum,disc:c.disc,discLabel:c.discLabel,taxable:c.taxable,tax:c.tax,round:c.round,total:c.total,gst:c.gst,incl:c.incl,
+    items:items,sum:c.sum,disc:c.disc,discLabel:c.discLabel,ex:c.incl&&c.gst>0?1:0,exSum:c.exSum,exDisc:c.exDisc,taxable:c.taxable,tax:c.tax,round:c.round,total:c.total,gst:c.gst,incl:c.incl,
     mode:selMode,ref:$('#payRef').value.trim(),void:false};
   if(selMode==='Cash'){var g=Math.round((parseFloat($('#cashGiven').value)||0)*100);if(g)o.cash=g}
   S.orders.push(o);S.nextNo=seq+1;S.cart={};S.disc=null;save();
