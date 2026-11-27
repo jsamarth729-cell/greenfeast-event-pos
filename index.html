@@ -111,7 +111,7 @@ tfoot td{font-weight:700}
 @media print{
  #app,.ov,.modal,#toast{display:none!important}
  #printArea{display:block}
- #printArea pre{font-family:"Courier New",monospace;font-size:9pt;line-height:1.25;margin:0;white-space:pre}
+ #printArea pre{font-family:"Courier New",monospace;font-size:9pt;font-weight:700;color:#000;line-height:1.25;margin:0;white-space:pre}
 }
 </style>
 <style id="pageStyle"></style>
@@ -222,8 +222,10 @@ tfoot td{font-weight:700}
           </select></div>
         <div><label for="sWidth">Paper width</label>
           <select class="f" id="sWidth">
-            <option value="48">80 mm / 3 inch (48 characters)</option>
-            <option value="32">58 mm / 2 inch (32 characters)</option>
+            <option value="36">80 mm / 3 inch, large text (36 per line)</option>
+            <option value="42">80 mm / 3 inch, medium text (42 per line)</option>
+            <option value="48">80 mm / 3 inch, small text (48 per line)</option>
+            <option value="32">58 mm / 2 inch (32 per line)</option>
           </select></div>
       </div>
       <label class="chk"><input type="checkbox" id="sAuto"> Print the receipt automatically when an order is saved</label>
@@ -262,7 +264,7 @@ var KEY='gfpos.v1';
 var IS_ANDROID=/Android/i.test(navigator.userAgent);
 var DEF={
   settings:{biz:'Green Feast',addr:'',phone:'',gstin:'08EGCPR0910Q1Z0',gst:5,incl:true,prefix:'E',footer:'Thank you! Visit again.',
-    printVia:IS_ANDROID?'rawbt':'system',width:48,autoPrint:false,kot:false},
+    printVia:IS_ANDROID?'rawbt':'system',width:36,autoPrint:false,kot:false},
   menuText:'# Bowls & Panini\nUmami Soba Bowl, 349\nBurrito Bowl, 349\nBurmese Khao Suey Bowl, 399\nP4 - Peri Peri Paneer Panini, 349\n# Drinks & Dessert\nHot Cocoa Core, 249\nCocoa Core, 249\nBlue Mind, 249\nOrange Quinoa Cake, 149',
   orders:[],nextNo:1,cart:{}
 };
@@ -292,6 +294,11 @@ function normalize(x){
     // one-time switch to the 3-inch (80 mm, 48 column) printer
     if(+x.settings.width===32)x.settings.width=48;
     x.pw80=1;
+  }
+  if(!x.ptxt){
+    // one-time switch to larger receipt text on 80 mm paper (36 characters per line)
+    if(+x.settings.width===48)x.settings.width=36;
+    x.ptxt=1;
   }
   return x;
 }
@@ -424,10 +431,10 @@ function printText(text,via){
     // Courier New is 0.6em per character, so this font size makes the widest line fill the printable width.
     // Page is the driver's roll size (e.g. 80 x 297 mm), always taller than wide: a short page made Chrome
     // print sideways. The driver's "Paper Reduction: bottom margin" trims the unused paper.
-    var cols=+S.settings.width||32,paper=cols>40?80:58,printable=cols>40?72:48,fs=printable/(cols*0.6);
+    var cols=+S.settings.width||32,paper=cols>=36?80:58,printable=cols>=36?72:48,fs=printable/(cols*0.6);
     var h=Math.max(297,Math.ceil(text.split('\n').length*fs*1.25+16));
     $('#printArea').innerHTML='<pre>'+esc(text)+'</pre>';
-    $('#pageStyle').textContent='@media print{@page{size:'+paper+'mm '+h+'mm;margin:0}#printArea pre{font-size:'+fs.toFixed(2)+'mm;line-height:1.25;width:'+printable+'mm;margin:4mm auto 0}}';
+    $('#pageStyle').textContent='@media print{@page{size:'+paper+'mm '+h+'mm;margin:0}#printArea pre{font-size:'+fs.toFixed(2)+'mm;font-weight:700;color:#000;-webkit-text-stroke:0.2px #000;line-height:1.25;width:'+printable+'mm;margin:4mm auto 0}}';
     window.print();
   }
 }
