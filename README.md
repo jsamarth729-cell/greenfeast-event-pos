@@ -55,7 +55,7 @@ Receipts use "Rs" rather than the ₹ sign, because most thermal printers can't 
 
 - **Discount** (in the cart): % or ₹ off this bill before GST. It shows on the receipt and in the summary.
 - Every bill prints a **kitchen copy** (KOT) as a second slip. Turn it off in Settings if not needed.
-- The receipt and kitchen copy carry a **Token** number (the bill serial). Call orders by token.
+- The receipt and kitchen copy carry an **Order No** (the bill serial). Call orders out by that number.
 - **Charge** shows the amount in large text. Type it on the Pine Labs machine and wait for the success slip.
   Only then tap **Payment received · Save** (UPI is preselected; Card/Cash are one tap).
 - A wrong bill? Orders → **Void** (it stays visible, marked VOID, and is left out of totals).

@@ -356,7 +356,7 @@ tfoot td{font-weight:700}
 'use strict';
 var KEY='gfpos.v1';
 var IS_ANDROID=/Android/i.test(navigator.userAgent);
-var APP_VERSION='8';
+var APP_VERSION='9';
 var DEF_ADDR='3/24, Jawahar Nagar, Jaipur Bypass, Jaipur, Rajasthan 302004';
 var DEF={
   sv:2,
@@ -531,7 +531,7 @@ function receiptText(o){
   if(taxInv)out.push(center('SAC: 996331',W));
   out.push(L);
   out.push(pad('Bill No: '+o.no,fmtTime(o.ts).slice(0,8),W));
-  out.push(pad('Token: '+o.seq,fmtTime(o.ts).slice(9),W));
+  out.push(pad('Order No: '+o.seq,fmtTime(o.ts).slice(9),W));
   if(o.cname)out.push(('Customer: '+ascii(o.cname)).slice(0,W));
   if(o.cphone)out.push(('Phone: '+o.cphone).slice(0,W));
   if(o.void)out.push(center('*** VOID - NOT A VALID BILL ***',W));
@@ -567,7 +567,7 @@ function receiptText(o){
 function kotText(o){
   var W=+S.settings.width||32,out=[];
   out.push(center('KITCHEN COPY',W));
-  out.push(center('*** TOKEN '+o.seq+' ***',W));
+  out.push(center('*** ORDER NO '+o.seq+' ***',W));
   out.push(pad('Bill: '+o.no,fmtTime(o.ts).slice(9),W));
   if(o.cname)out.push(('Name: '+ascii(o.cname)).slice(0,W));
   out.push('='.repeat(W));
