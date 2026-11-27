@@ -1,6 +1,6 @@
 // Offline cache for Event POS. Bump VERSION whenever index.html changes,
 // otherwise the tab keeps showing the old copy.
-var VERSION = 'gfpos-v12';
+var VERSION = 'gfpos-v13';
 var FILES = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', function (e) {

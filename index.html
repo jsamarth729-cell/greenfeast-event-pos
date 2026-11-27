@@ -170,6 +170,10 @@ tfoot td{font-weight:700}
     <input class="f" id="cashGiven" type="number" inputmode="numeric" placeholder="Cash received from customer (optional)">
     <div id="cashChange"></div>
   </div>
+  <div class="two" style="margin-bottom:8px">
+    <input class="f" id="custName" placeholder="Customer name (optional)" autocomplete="off" maxlength="40">
+    <input class="f" id="custPhone" placeholder="Phone (optional)" inputmode="tel" autocomplete="off" maxlength="15">
+  </div>
   <input class="f" id="payRef" placeholder="Pine Labs ref / approval code (optional)">
   <div class="acts" style="margin-top:14px">
     <button class="btn" id="payBack">Back</button>
@@ -352,7 +356,7 @@ tfoot td{font-weight:700}
 'use strict';
 var KEY='gfpos.v1';
 var IS_ANDROID=/Android/i.test(navigator.userAgent);
-var APP_VERSION='7';
+var APP_VERSION='8';
 var DEF_ADDR='3/24, Jawahar Nagar, Jaipur Bypass, Jaipur, Rajasthan 302004';
 var DEF={
   sv:2,
@@ -528,6 +532,8 @@ function receiptText(o){
   out.push(L);
   out.push(pad('Bill No: '+o.no,fmtTime(o.ts).slice(0,8),W));
   out.push(pad('Token: '+o.seq,fmtTime(o.ts).slice(9),W));
+  if(o.cname)out.push(('Customer: '+ascii(o.cname)).slice(0,W));
+  if(o.cphone)out.push(('Phone: '+o.cphone).slice(0,W));
   if(o.void)out.push(center('*** VOID - NOT A VALID BILL ***',W));
   out.push(L);
   // o.ex: bills saved since rates are shown before GST; older bills reprint as they were issued
@@ -563,6 +569,7 @@ function kotText(o){
   out.push(center('KITCHEN COPY',W));
   out.push(center('*** TOKEN '+o.seq+' ***',W));
   out.push(pad('Bill: '+o.no,fmtTime(o.ts).slice(9),W));
+  if(o.cname)out.push(('Name: '+ascii(o.cname)).slice(0,W));
   out.push('='.repeat(W));
   o.items.forEach(function(i){wrap(i.qty+' x '+ascii(i.name),W).forEach(function(x){out.push(x)})});
   out.push('='.repeat(W));
@@ -677,7 +684,7 @@ function openPay(){
   var items=cartItems();if(!items.length)return;
   var tot=calc(items,S.disc,S.offer).total,zero=tot===0;
   $('#payAmt').textContent=R(tot);
-  $('#payRef').value='';$('#cashGiven').value='';$('#cashChange').textContent='';
+  $('#payRef').value='';$('#cashGiven').value='';$('#cashChange').textContent='';$('#custName').value='';$('#custPhone').value='';
   // A fully free bill (stamp offer): nothing to collect, so no Pine Labs step and no payment mode to pick
   $('#modes').style.display=zero?'none':'';$('#payRef').style.display=zero?'none':'';
   $('#payHint').innerHTML=zero?'Nothing to collect. <b>Do not use the Pine Labs machine.</b>':'Type this amount into the <b>Pine Labs Payments app</b>.<br>Save only after the machine shows the payment as successful.';
@@ -703,7 +710,8 @@ function finalize(){
   var c=calc(items,S.disc,S.offer),seq=S.nextNo;
   var o={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),seq:seq,no:S.settings.prefix+two3(seq),ts:Date.now(),
     items:items,sum:c.sum,disc:c.disc,discLabel:c.discLabel,offer:c.offer,offItem:c.offItem,offVal:c.offVal,offEx:c.offEx,ex:c.incl&&c.gst>0?1:0,exSum:c.exSum,exDisc:c.exDisc,taxable:c.taxable,tax:c.tax,round:c.round,total:c.total,gst:c.gst,incl:c.incl,
-    mode:c.total===0?'Offer':selMode,ref:c.total===0?'':$('#payRef').value.trim(),void:false};
+    mode:c.total===0?'Offer':selMode,ref:c.total===0?'':$('#payRef').value.trim(),void:false,
+    cname:$('#custName').value.replace(/\s+/g,' ').trim().slice(0,40),cphone:$('#custPhone').value.replace(/[^\d+]/g,'').slice(0,15)}; // both optional
   if(selMode==='Cash'){var g=Math.round((parseFloat($('#cashGiven').value)||0)*100);if(g)o.cash=g}
   S.orders.push(o);S.nextNo=seq+1;S.cart={};S.disc=null;S.offer=null;save();
   if(!storageOk)alert('WARNING: bill '+o.no+' could NOT be saved on this device (browser storage is full or blocked).\n\nIt is still on screen. Go to Summary > Backup (JSON) right now, before the next bill.');
@@ -828,7 +836,7 @@ function renderOrders(){
   var d=dayOptions(ordDay||dayKey(Date.now()));ordDay=d.sel;$('#ordDay').innerHTML=d.html;
   var list=ordersFor(ordDay).slice().reverse();
   $('#ordList').innerHTML=list.length?list.map(function(o){
-    return '<div class="ord'+(o.void?' void':'')+'"><div class="i"><b>'+esc(o.no)+'</b><span class="tag">'+esc(o.mode)+'</span>'+(o.void?'<span class="tag v">VOID</span>':'')+
+    return '<div class="ord'+(o.void?' void':'')+'"><div class="i"><b>'+esc(o.no)+'</b>'+(o.cname?' '+esc(o.cname):'')+'<span class="tag">'+esc(o.mode)+'</span>'+(o.void?'<span class="tag v">VOID</span>':'')+
       '<div>'+fmtTime(o.ts)+' · '+o.items.map(function(i){return i.qty+'× '+esc(i.name)}).join(', ')+'</div></div>'+
       '<b class="a">'+R(o.total)+'</b><button class="btn" data-rc="'+esc(o.id)+'">Receipt</button>'+
       '<button class="btn'+(o.void?'':' red')+'" data-void="'+esc(o.id)+'">'+(o.void?'Restore':'Void')+'</button></div>';
@@ -901,11 +909,11 @@ function itemsCsv(){
   download('items-'+(sumDay==='all'?'all':sumDay)+'.csv',csv(rows),'text/csv');
 }
 function ordersCsv(){
-  var s=stats(ordersFor(sumDay)),rows=[['Order No','Date','Time','Item','Qty','Rate','Line Amount','Order Discount','Offer','Offer Value','Order Taxable','Order GST','Round Off','Order Total','GST %','Payment Mode','Reference']];
+  var s=stats(ordersFor(sumDay)),rows=[['Order No','Date','Time','Item','Qty','Rate','Line Amount','Order Discount','Offer','Offer Value','Order Taxable','Order GST','Round Off','Order Total','GST %','Payment Mode','Reference','Customer','Phone']];
   s.live.forEach(function(o){
     var d=new Date(o.ts),date=dayKey(o.ts),time=two(d.getHours())+':'+two(d.getMinutes());
     o.items.forEach(function(i,ix){
-      rows.push([o.no,date,time,i.name,i.qty,M(i.price),M(i.qty*i.price)].concat(ix===0?[M(o.disc||0),o.offer==='2S'?'2 Stamp':o.offer==='1S'?'1 Stamp':'',M(o.offVal||0),M(o.taxable),M(o.tax),M(o.round),M(o.total),o.gst,o.mode,o.ref||'']:['','','','','','','','','','']));
+      rows.push([o.no,date,time,i.name,i.qty,M(i.price),M(i.qty*i.price)].concat(ix===0?[M(o.disc||0),o.offer==='2S'?'2 Stamp':o.offer==='1S'?'1 Stamp':'',M(o.offVal||0),M(o.taxable),M(o.tax),M(o.round),M(o.total),o.gst,o.mode,o.ref||'',o.cname||'',o.cphone||'']:['','','','','','','','','','','','']));
     });
   });
   download('orders-'+(sumDay==='all'?'all':sumDay)+'.csv',csv(rows),'text/csv');
