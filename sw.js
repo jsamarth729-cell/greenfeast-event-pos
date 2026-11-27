@@ -1,10 +1,10 @@
 // Offline cache for Event POS. Bump VERSION whenever index.html changes,
 // otherwise the tab keeps showing the old copy.
-var VERSION = 'gfpos-v1';
+var VERSION = 'gfpos-v2';
 var FILES = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(FILES); }));
+  e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(FILES.map(function (f) { return new Request(f, { cache: 'reload' }); })); }));
   self.skipWaiting();
 });
 self.addEventListener('activate', function (e) {
