@@ -218,6 +218,7 @@ tfoot td{font-weight:700}
 <div class="modal" id="mRc"><div class="box">
   <pre class="rc" id="rcText"></pre>
   <div class="acts" style="margin-top:4px">
+    <button class="btn" id="rcBack" style="background:#fff;border:2px solid var(--line);padding:16px;flex:0 0 auto">&larr; Back</button>
     <button class="btn" id="rcNew" style="background:#fff;border:2px solid var(--line);padding:16px">Bill</button>
     <button class="btn pri" id="rcPrint" style="padding:16px">Bill and Print</button>
   </div>
@@ -356,7 +357,7 @@ tfoot td{font-weight:700}
 'use strict';
 var KEY='gfpos.v1';
 var IS_ANDROID=/Android/i.test(navigator.userAgent);
-var APP_VERSION='9';
+var APP_VERSION='10';
 var DEF_ADDR='3/24, Jawahar Nagar, Jaipur Bypass, Jaipur, Rajasthan 302004';
 var DEF={
   sv:2,
@@ -689,7 +690,7 @@ function openPay(){
   $('#modes').style.display=zero?'none':'';$('#payRef').style.display=zero?'none':'';
   $('#payHint').innerHTML=zero?'Nothing to collect. <b>Do not use the Pine Labs machine.</b>':'Type this amount into the <b>Pine Labs Payments app</b>.<br>Save only after the machine shows the payment as successful.';
   $('#paySave').textContent=zero?'Save bill':'Payment received · Save';
-  setMode(zero?'Offer':'UPI');busy=false;$('#paySave').disabled=false;
+  setMode(zero?'Offer':'UPI');busy=false;pending=null;$('#paySave').disabled=false;
   $('#mPay').classList.add('show');
 }
 function setMode(m){
@@ -713,12 +714,22 @@ function finalize(){
     mode:c.total===0?'Offer':selMode,ref:c.total===0?'':$('#payRef').value.trim(),void:false,
     cname:$('#custName').value.replace(/\s+/g,' ').trim().slice(0,40),cphone:$('#custPhone').value.replace(/[^\d+]/g,'').slice(0,15)}; // both optional
   if(selMode==='Cash'){var g=Math.round((parseFloat($('#cashGiven').value)||0)*100);if(g)o.cash=g}
-  S.orders.push(o);S.nextNo=seq+1;S.cart={};S.disc=null;S.offer=null;save();
-  if(!storageOk)alert('WARNING: bill '+o.no+' could NOT be saved on this device (browser storage is full or blocked).\n\nIt is still on screen. Go to Summary > Backup (JSON) right now, before the next bill.');
+  // NOT saved yet: the bill screen is a preview. It is saved only on "Bill" / "Bill and Print";
+  // "Back" returns to the cart with nothing saved and no bill number used.
+  pending=o;busy=false;
   $('#mPay').classList.remove('show');
-  renderAll();
   showReceipt(o,true);
-  if(S.settings.autoPrint)printText(jobText(o));
+}
+var pending=null;
+function commitBill(print){
+  if(!pending)return;
+  var o=pending;pending=null;
+  o.seq=S.nextNo;o.no=S.settings.prefix+two3(o.seq);o.ts=Date.now(); // number and time are fixed at the moment of saving
+  S.orders.push(o);S.nextNo=o.seq+1;S.cart={};S.disc=null;S.offer=null;save();
+  $('#mRc').classList.remove('show');
+  renderAll();
+  if(!storageOk)alert('WARNING: bill '+o.no+' could NOT be saved on this device (browser storage is full or blocked).\n\nGo to Summary > Backup (JSON) right now, before the next bill.');
+  if(print||S.settings.autoPrint)printText(jobText(o));
 }
 
 /* ---------- discount ---------- */
@@ -764,9 +775,10 @@ function renderOffer(){
 /* ---------- receipt modal ---------- */
 var rcOrder=null;
 function showReceipt(o,fresh){
-  rcOrder=o;
+  rcOrder=o;if(!fresh)pending=null;
   $('#rcText').textContent=receiptText(o);
-  // New bill: "Bill" finishes without printing, "Bill and Print" prints then finishes. Reprint from Orders: Close / Print.
+  // New bill (preview, not saved yet): Back / Bill / Bill and Print. Reprint from Orders: Close / Print.
+  $('#rcBack').style.display=fresh?'':'none';
   $('#rcNew').textContent=fresh?'Bill':'Close';
   $('#rcPrint').textContent=fresh?'Bill and Print':'Print';
   $('#mRc').classList.add('show');
@@ -984,8 +996,9 @@ $('#modes').addEventListener('click',function(e){var b=e.target.closest('button'
 $('#cashGiven').addEventListener('input',updateChange);
 $('#payBack').addEventListener('click',function(){$('#mPay').classList.remove('show')});
 $('#paySave').addEventListener('click',finalize);
-$('#rcPrint').addEventListener('click',function(){if(!rcOrder)return;$('#mRc').classList.remove('show');printText(jobText(rcOrder))});
-$('#rcNew').addEventListener('click',function(){$('#mRc').classList.remove('show')});
+$('#rcPrint').addEventListener('click',function(){if(pending){commitBill(true);return}if(!rcOrder)return;$('#mRc').classList.remove('show');printText(jobText(rcOrder))});
+$('#rcNew').addEventListener('click',function(){if(pending){commitBill(false);return}$('#mRc').classList.remove('show')});
+$('#rcBack').addEventListener('click',function(){pending=null;$('#mRc').classList.remove('show');toast('Not saved. Fix the order, then tap Charge again.')});
 $('#bOrders').addEventListener('click',function(){ordDay=null;renderOrders();openOv('oOrders')});
 $('#bSummary').addEventListener('click',function(){sumDay=null;renderSummary();openOv('oSummary')});
 $('#bSettings').addEventListener('click',function(){askPin('open Settings',function(){fillSettings();openOv('oSettings')})});
