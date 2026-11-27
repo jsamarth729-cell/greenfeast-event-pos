@@ -247,6 +247,12 @@ tfoot td{font-weight:700}
       </div>
       <label class="chk"><input type="checkbox" id="sAuto"> Print the receipt automatically when an order is saved</label>
       <label class="chk"><input type="checkbox" id="sKot"> Also print a kitchen copy (items only) under the receipt</label>
+      <div class="two">
+        <div><label for="sPl">Left margin, mm (laptop printing, 80 mm)</label><input class="f" id="sPl" type="number" inputmode="decimal" step="0.5" min="0" max="10"></div>
+        <div><label for="sPw">Text width, mm (smaller = smaller text)</label><input class="f" id="sPw" type="number" inputmode="decimal" step="1" min="50" max="76"></div>
+      </div>
+      <p class="muted" style="margin:6px 0 0">Cut on the left: raise the left margin by 1. Cut on the right: lower the text width by 2. Then print the alignment test again.</p>
+      <div class="btns"><button class="btn" id="sAlign">Save &amp; print alignment test</button></div>
     </div>
     <div class="card">
       <h3>Event menu</h3>
@@ -279,12 +285,12 @@ tfoot td{font-weight:700}
 'use strict';
 var KEY='gfpos.v1';
 var IS_ANDROID=/Android/i.test(navigator.userAgent);
-var APP_VERSION='2';
+var APP_VERSION='3';
 var DEF_ADDR='3/24, Jawahar Nagar, Jaipur Bypass, Jaipur, Rajasthan 302004';
 var DEF={
   sv:2,
   settings:{biz:'Green Feast',addr:DEF_ADDR,phone:'',gstin:'08EGCPR0910Q1Z0',fssai:'',gst:5,incl:true,prefix:'EV2811-',footer:'Thank you! Visit again.',
-    printVia:IS_ANDROID?'rawbt':'system',width:36,autoPrint:false,kot:true},
+    printVia:IS_ANDROID?'rawbt':'system',width:36,autoPrint:false,kot:true,pl:4.5,pw:68},
   menuText:'# Bowls & Panini\nUmami Soba Bowl, 349\nBurrito Bowl, 349\nBurmese Khao Suey Bowl, 399\nP4 - Peri Peri Paneer Panini, 349\n# Drinks & Dessert\nHot Cocoa Core, 249\nCocoa Core, 249\nBlue Mind, 249\nOrange Quinoa Cake, 149',
   orders:[],nextNo:1,cart:{},disc:null
 };
@@ -487,7 +493,7 @@ function printText(text,via){
     // print sideways. The driver's "Paper Reduction: bottom margin" trims the unused paper.
     // Text area is 68 mm (80 mm paper) / 46 mm (58 mm), 4.5 mm / 1 mm in from the left. Measured on the
     // Epson TM-T82II: a 4-76 mm area lost the last character on the right, a 2-70 mm area half a character on the left.
-    var cols=+S.settings.width||32,paper=cols>=36?80:58,printable=cols>=36?68:46,left=cols>=36?4.5:1,fs=printable/(cols*0.6);
+    var cols=+S.settings.width||32,paper=cols>=36?80:58,printable=cols>=36?(+S.settings.pw||68):46,left=cols>=36?(isFinite(parseFloat(S.settings.pl))?parseFloat(S.settings.pl):4.5):1,fs=printable/(cols*0.6);
     var parts=text.split('\f');
     var maxLines=Math.max.apply(null,parts.map(function(t){return t.split('\n').length}));
     var h=Math.max(297,Math.ceil(maxLines*fs*1.25+16));
@@ -711,7 +717,7 @@ function fillSettings(){
   var st=S.settings;
   $('#sBiz').value=st.biz;$('#sPhone').value=st.phone;$('#sAddr').value=st.addr;$('#sGstin').value=st.gstin;$('#sFssai').value=st.fssai||'';
   $('#sGst').value=st.gst||0;$('#sIncl').checked=!!st.incl;$('#sPrefix').value=st.prefix;$('#sFooter').value=st.footer;
-  $('#sPrintVia').value=st.printVia;$('#sWidth').value=String(st.width);$('#sAuto').checked=!!st.autoPrint;$('#sKot').checked=!!st.kot;
+  $('#sPrintVia').value=st.printVia;$('#sWidth').value=String(st.width);$('#sAuto').checked=!!st.autoPrint;$('#sKot').checked=!!st.kot;$('#sPl').value=st.pl;$('#sPw').value=st.pw;
   $('#sMenu').value=S.menuText;menuMsg();
   $('#sDataInfo').textContent=S.orders.length+' orders saved on this device. Next bill number: '+S.settings.prefix+two3(S.nextNo)+'. App version '+APP_VERSION+'.';
 }
@@ -726,6 +732,8 @@ function saveSettings(){
   st.gstin=$('#sGstin').value.trim().toUpperCase();st.fssai=$('#sFssai').value.trim();st.gst=Math.max(0,parseFloat($('#sGst').value)||0);st.incl=$('#sIncl').checked;
   st.prefix=$('#sPrefix').value.trim();st.footer=$('#sFooter').value.trim();
   st.printVia=$('#sPrintVia').value;st.width=+$('#sWidth').value||32;st.autoPrint=$('#sAuto').checked;st.kot=$('#sKot').checked;
+  var pl=parseFloat($('#sPl').value),pw=parseFloat($('#sPw').value);
+  st.pl=isFinite(pl)?Math.min(10,Math.max(0,pl)):4.5;st.pw=isFinite(pw)?Math.min(76,Math.max(50,pw)):68;
   S.menuText=$('#sMenu').value;
   buildMenu();save();renderAll();fillSettings();
   toast(BAD.length?'Saved. Some menu lines were skipped (see below).':'Settings saved');
@@ -781,6 +789,12 @@ $('#sumOrdersCsv').addEventListener('click',ordersCsv);
 $('#sumWa').addEventListener('click',function(){whatsapp(summaryText(),'')});
 $('#sumBackup').addEventListener('click',exportBackup);
 $('#sSave').addEventListener('click',saveSettings);
+$('#sAlign').addEventListener('click',function(){
+  saveSettings();
+  var W=+S.settings.width||32,d='';
+  while(d.length<W)d+='1234567890';
+  printText(['ALIGNMENT TEST','|'+'-'.repeat(W-2)+'|',d.slice(0,W),'<'+' '.repeat(W-2)+'>','Left '+S.settings.pl+' mm, width '+S.settings.pw+' mm','Every line must show both ends.'].join('\n'),'system');
+});
 $('#sPrintMenu').addEventListener('click',function(){if(!MENU.length){toast('Save a menu first');return}printText(priceListText())});
 $('#sExport').addEventListener('click',exportBackup);
 $('#sImportBtn').addEventListener('click',function(){$('#sImport').click()});
