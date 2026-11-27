@@ -132,7 +132,7 @@ tfoot td{font-weight:700}
       <div id="tot">
         <div id="totRows"></div>
         <button class="btn pri wide" id="charge" disabled>Charge</button>
-        <div class="acts"><button class="btn" id="bDisc" disabled>Discount</button><button class="btn red" id="bClear">Clear cart</button></div>
+        <div class="acts"><button class="btn" id="bOffer" disabled>Stamp offer</button><button class="btn" id="bDisc" disabled>Discount</button><button class="btn red" id="bClear">Clear cart</button></div>
       </div>
     </aside>
   </main>
@@ -142,7 +142,7 @@ tfoot td{font-weight:700}
 <div class="modal" id="mPay"><div class="box">
   <div class="hint" style="margin:0">Amount to collect</div>
   <div class="payamt" id="payAmt"></div>
-  <div class="hint">Type this amount into the <b>Pine Labs Payments app</b>.<br>Save only after the machine shows the payment as successful.</div>
+  <div class="hint" id="payHint">Type this amount into the <b>Pine Labs Payments app</b>.<br>Save only after the machine shows the payment as successful.</div>
   <div class="modes" id="modes">
     <button data-m="UPI">UPI</button><button data-m="Card">Card</button><button data-m="Cash">Cash</button>
   </div>
@@ -154,6 +154,23 @@ tfoot td{font-weight:700}
   <div class="acts" style="margin-top:14px">
     <button class="btn" id="payBack">Back</button>
     <button class="btn pri" id="paySave" style="flex:2">Payment received · Save</button>
+  </div>
+</div></div>
+
+<!-- Stamp offer -->
+<div class="modal" id="mOffer"><div class="box">
+  <h3 style="margin:0 0 4px">Stamp offer</h3>
+  <div class="hint" style="text-align:left">Check the customer's stamp card. One offer per bill.</div>
+  <div class="modes" id="offType" style="grid-template-columns:1fr 1fr">
+    <button data-o="2S">2 Stamp<br><small>Free bowl / panini</small></button>
+    <button data-o="1S">1 Stamp<br><small>Free quinoa cake</small></button>
+  </div>
+  <div id="offPick"></div>
+  <div class="msg" id="offMsg"></div>
+  <div class="acts" style="margin-top:14px">
+    <button class="btn red" id="offRemove">Remove</button>
+    <button class="btn" id="offCancel">Cancel</button>
+    <button class="btn pri" id="offApply">Apply</button>
   </div>
 </div></div>
 
@@ -285,14 +302,14 @@ tfoot td{font-weight:700}
 'use strict';
 var KEY='gfpos.v1';
 var IS_ANDROID=/Android/i.test(navigator.userAgent);
-var APP_VERSION='3';
+var APP_VERSION='4';
 var DEF_ADDR='3/24, Jawahar Nagar, Jaipur Bypass, Jaipur, Rajasthan 302004';
 var DEF={
   sv:2,
   settings:{biz:'Green Feast',addr:DEF_ADDR,phone:'',gstin:'08EGCPR0910Q1Z0',fssai:'',gst:5,incl:true,prefix:'EV2811-',footer:'Thank you! Visit again.',
     printVia:IS_ANDROID?'rawbt':'system',width:36,autoPrint:false,kot:true,pl:4.5,pw:68},
   menuText:'# Bowls & Panini\nUmami Soba Bowl, 349\nBurrito Bowl, 349\nBurmese Khao Suey Bowl, 399\nP4 - Peri Peri Paneer Panini, 349\n# Drinks & Dessert\nHot Cocoa Core, 249\nCocoa Core, 249\nBlue Mind, 249\nOrange Quinoa Cake, 149',
-  orders:[],nextNo:1,cart:{},disc:null
+  orders:[],nextNo:1,cart:{},disc:null,offer:null
 };
 var S, MENU=[], MAP={}, BAD=[], storageOk=true;
 
@@ -327,6 +344,7 @@ function normalize(x){
     x.ptxt=1;
   }
   if(!x.disc||!(x.disc.val>0)||(x.disc.type!=='pct'&&x.disc.type!=='amt'))x.disc=null;
+  if(!x.offer||(x.offer.type!=='2S'&&x.offer.type!=='1S')||typeof x.offer.item!=='string')x.offer=null;
   if(!(x.sv>=2)){
     // v1 -> v2: replace old defaults only, never a value the user typed
     if(!x.settings.addr)x.settings.addr=DEF_ADDR;
@@ -379,26 +397,41 @@ function buildMenu(){
 
 /* ---------- money ---------- */
 function discLabel(d){return d?(d.type==='pct'?(+d.val)+'%':'Rs '+(+d.val)):''}
-function calc(items,d){
+var CAKE='Orange Quinoa Cake';
+function isMeal(n){return /bowl|panini/i.test(n)}
+function offerValid(items,off){
+  if(!off)return false;
+  var it=items.filter(function(i){return i.name===off.item})[0];
+  if(!it)return false;
+  if(off.type==='2S')return isMeal(it.name);
+  if(off.type==='1S')return it.name===CAKE&&items.reduce(function(a,i){return a+i.qty},0)>=2;
+  return false;
+}
+function calc(items,d,off){
   var st=S.settings;
   var sum=items.reduce(function(a,i){return a+i.price*i.qty},0);
-  var disc=0;
-  if(d&&d.val>0)disc=d.type==='pct'?Math.round(sum*Math.min(d.val,100)/100):Math.round(d.val*100);
-  disc=Math.max(0,Math.min(disc,sum));
-  var net=sum-disc;
-  var p=parseFloat(st.gst)||0,incl=!!st.incl,taxable=net,tax=0,total=net,exSum=0,exDisc=0;
+  // Stamp offer: one unit of off.item is free. It comes off first; a manual discount applies to the rest.
+  var offOk=offerValid(items,off),offPrice=offOk?items.filter(function(i){return i.name===off.item})[0].price:0,offVal=offPrice;
+  var base=sum-offVal,disc=0;
+  if(d&&d.val>0)disc=d.type==='pct'?Math.round(base*Math.min(d.val,100)/100):Math.round(d.val*100);
+  disc=Math.max(0,Math.min(disc,base));
+  var net=base-disc;
+  var p=parseFloat(st.gst)||0,incl=!!st.incl,taxable=net,tax=0,total=net,exSum=0,exDisc=0,offEx=offVal;
   if(p>0){
     if(incl){
       // The bill shows each rate before GST (249 -> 237.14); GST is then added back so the total is the menu price.
       // taxable = the printed lines exactly; GST absorbs the paise rounding.
       items.forEach(function(i){exSum+=exRate(i.price,p)*i.qty});
-      if(disc)exDisc=d.type==='pct'?Math.round(exSum*Math.min(d.val,100)/100):Math.round(disc*100/(100+p));
-      taxable=exSum-exDisc;tax=net-taxable;
+      offEx=offOk?exRate(offPrice,p):0;
+      if(disc)exDisc=d.type==='pct'?Math.round((exSum-offEx)*Math.min(d.val,100)/100):Math.round(disc*100/(100+p));
+      taxable=exSum-offEx-exDisc;tax=net-taxable;
+      if(net===0){exDisc=exSum-offEx;taxable=0;tax=0} // fully free bill: no paise left over from rounding
     }
     else{tax=Math.round(net*p/100);total=net+tax}
   }
   var rounded=Math.round(total/100)*100;
-  return {sum:sum,disc:disc,discLabel:disc?discLabel(d):'',taxable:taxable,tax:tax,round:rounded-total,total:rounded,gst:p,incl:incl,exSum:exSum,exDisc:exDisc};
+  return {sum:sum,disc:disc,discLabel:disc?discLabel(d):'',taxable:taxable,tax:tax,round:rounded-total,total:rounded,gst:p,incl:incl,exSum:exSum,exDisc:exDisc,
+    offer:offOk?off.type:'',offItem:offOk?off.item:'',offVal:offVal,offEx:offEx};
 }
 function exRate(price,p){return Math.round(price*100/(100+p))}
 function cartItems(){
@@ -442,12 +475,14 @@ function receiptText(o){
   // o.ex: bills saved since rates are shown before GST; older bills reprint as they were issued
   o.items.forEach(function(i){
     var r=o.ex?exRate(i.price,o.gst):i.price;
+    var f=(o.offVal&&o.offItem===i.name)?1:0; // stamp offer: one unit printed at 0.00
     wrap(ascii(i.name),W).forEach(function(x){out.push(x)});
-    out.push(pad('  '+i.qty+' x '+M(r),M(i.qty*r),W));
+    if(i.qty-f>0)out.push(pad('  '+(i.qty-f)+' x '+M(r),M((i.qty-f)*r),W));
+    if(f)out.push(pad('  1 x '+M(0),M(0),W));
   });
   out.push(L);
   if(o.disc){
-    out.push(pad('Item total',M(o.ex?o.exSum:o.sum),W));
+    out.push(pad('Item total',M(o.ex?o.exSum-(o.offEx||0):o.sum-(o.offVal||0)),W));
     out.push(pad('Discount ('+o.discLabel+(o.ex&&o.discLabel.indexOf('Rs')===0?' incl GST':'')+')','-'+M(o.ex?o.exDisc:o.disc),W));
   }
   if(o.gst>0){
@@ -458,7 +493,7 @@ function receiptText(o){
   }
   if(o.round)out.push(pad('Round off',(o.round>0?'+':'')+M(o.round),W));
   out.push(pad('TOTAL','Rs '+M(o.total),W));
-  out.push(pad('Paid by',ascii(o.mode+(o.ref?' '+o.ref:'')),W));
+  if(o.total>0)out.push(pad('Paid by',ascii(o.mode+(o.ref?' '+o.ref:'')),W));
   if(o.cash&&o.cash>o.total)out.push(pad('Cash / change',M(o.cash)+' / '+M(o.cash-o.total),W));
   if(o.gst>0&&o.incl&&!o.ex)out.push(center('(Prices inclusive of GST)',W));
   out.push(L);
@@ -538,7 +573,7 @@ function renderMenu(){
   }).join('');
 }
 function renderCart(){
-  var items=cartItems(),c=calc(items,S.disc),el=$('#lines');
+  var items=cartItems(),c=calc(items,S.disc,S.offer),el=$('#lines');
   el.innerHTML=items.length?items.map(function(i){
     var n=esc(i.name);
     return '<div class="line"><div class="nm"><b>'+n+'</b><span>'+R(i.price)+' each</span></div>'+
@@ -548,6 +583,7 @@ function renderCart(){
   var qty=items.reduce(function(a,i){return a+i.qty},0),rows='';
   if(items.length){
     rows+='<div class="row"><span>'+qty+' item'+(qty>1?'s':'')+'</span><span>'+R(c.sum)+'</span></div>';
+    if(c.offVal)rows+='<div class="row"><span>'+(c.offer==='2S'?'2 Stamp':'1 Stamp')+' free: '+esc(c.offItem)+'</span><span>-'+R(c.offVal)+'</span></div>';
     if(c.disc)rows+='<div class="row"><span>Discount ('+esc(c.discLabel)+')</span><span>-'+R(c.disc)+'</span></div>';
     if(c.gst>0&&!c.incl)rows+='<div class="row"><span>GST '+c.gst+'%</span><span>'+R(c.tax)+'</span></div>';
     if(c.round)rows+='<div class="row"><span>Round off</span><span>'+R(c.round)+'</span></div>';
@@ -557,6 +593,7 @@ function renderCart(){
   $('#totRows').innerHTML=rows;
   var b=$('#charge');b.disabled=!items.length;b.textContent=items.length?'Charge '+R(c.total):'Charge';
   var db=$('#bDisc');db.disabled=!items.length;db.textContent=S.disc?'Discount: '+discLabel(S.disc):'Discount';
+  var ob=$('#bOffer');ob.disabled=!items.length;ob.textContent=S.offer?(S.offer.type==='2S'?'2 Stamp':'1 Stamp')+' applied':'Stamp offer';
 }
 function renderAll(){renderHeader();renderMenu();renderCart()}
 function setQty(name,d){
@@ -564,6 +601,7 @@ function setQty(name,d){
   var q=(S.cart[name]||0)+d;
   if(q<=0)delete S.cart[name];else S.cart[name]=q;
   if(!cartItems().length)S.disc=null;
+  if(S.offer&&!offerValid(cartItems(),S.offer)){S.offer=null;toast('Stamp offer removed: the cart changed')}
   save();renderMenu();renderCart();
 }
 
@@ -571,9 +609,14 @@ function setQty(name,d){
 var selMode='UPI',busy=false;
 function openPay(){
   var items=cartItems();if(!items.length)return;
-  $('#payAmt').textContent=R(calc(items,S.disc).total);
+  var tot=calc(items,S.disc,S.offer).total,zero=tot===0;
+  $('#payAmt').textContent=R(tot);
   $('#payRef').value='';$('#cashGiven').value='';$('#cashChange').textContent='';
-  setMode('UPI');busy=false;$('#paySave').disabled=false;
+  // A fully free bill (stamp offer): nothing to collect, so no Pine Labs step and no payment mode to pick
+  $('#modes').style.display=zero?'none':'';$('#payRef').style.display=zero?'none':'';
+  $('#payHint').innerHTML=zero?'Nothing to collect. <b>Do not use the Pine Labs machine.</b>':'Type this amount into the <b>Pine Labs Payments app</b>.<br>Save only after the machine shows the payment as successful.';
+  $('#paySave').textContent=zero?'Save bill':'Payment received · Save';
+  setMode(zero?'Offer':'UPI');busy=false;$('#paySave').disabled=false;
   $('#mPay').classList.add('show');
 }
 function setMode(m){
@@ -582,7 +625,7 @@ function setMode(m){
   $('#cashBox').style.display=m==='Cash'?'block':'none';
 }
 function updateChange(){
-  var tot=calc(cartItems(),S.disc).total,g=Math.round((parseFloat($('#cashGiven').value)||0)*100),el=$('#cashChange');
+  var tot=calc(cartItems(),S.disc,S.offer).total,g=Math.round((parseFloat($('#cashGiven').value)||0)*100),el=$('#cashChange');
   if(!g){el.textContent='';return}
   el.textContent=g>=tot?'Return to customer: '+R(g-tot):'Short by '+R(tot-g);
   el.style.color=g>=tot?'var(--g)':'var(--red)';
@@ -591,12 +634,12 @@ function finalize(){
   if(busy)return;
   var items=cartItems();if(!items.length)return;
   busy=true;$('#paySave').disabled=true;
-  var c=calc(items,S.disc),seq=S.nextNo;
+  var c=calc(items,S.disc,S.offer),seq=S.nextNo;
   var o={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),seq:seq,no:S.settings.prefix+two3(seq),ts:Date.now(),
-    items:items,sum:c.sum,disc:c.disc,discLabel:c.discLabel,ex:c.incl&&c.gst>0?1:0,exSum:c.exSum,exDisc:c.exDisc,taxable:c.taxable,tax:c.tax,round:c.round,total:c.total,gst:c.gst,incl:c.incl,
-    mode:selMode,ref:$('#payRef').value.trim(),void:false};
+    items:items,sum:c.sum,disc:c.disc,discLabel:c.discLabel,offer:c.offer,offItem:c.offItem,offVal:c.offVal,offEx:c.offEx,ex:c.incl&&c.gst>0?1:0,exSum:c.exSum,exDisc:c.exDisc,taxable:c.taxable,tax:c.tax,round:c.round,total:c.total,gst:c.gst,incl:c.incl,
+    mode:c.total===0?'Offer':selMode,ref:c.total===0?'':$('#payRef').value.trim(),void:false};
   if(selMode==='Cash'){var g=Math.round((parseFloat($('#cashGiven').value)||0)*100);if(g)o.cash=g}
-  S.orders.push(o);S.nextNo=seq+1;S.cart={};S.disc=null;save();
+  S.orders.push(o);S.nextNo=seq+1;S.cart={};S.disc=null;S.offer=null;save();
   $('#mPay').classList.remove('show');
   renderAll();
   showReceipt(o,true);
@@ -606,13 +649,45 @@ function finalize(){
 /* ---------- discount ---------- */
 var discT='pct';
 function readDisc(){var v=parseFloat($('#discVal').value);return v>0?{type:discT,val:discT==='pct'?Math.min(v,100):v}:null}
-function discPreview(){var d=readDisc(),c=calc(cartItems(),d);$('#discPreview').textContent=d?'Discount '+R(c.disc)+' → new total '+R(c.total):''}
+function discPreview(){var d=readDisc(),c=calc(cartItems(),d,S.offer);$('#discPreview').textContent=d?'Discount '+R(c.disc)+' → new total '+R(c.total):''}
 function setDiscType(t){discT=t;document.querySelectorAll('#discType button').forEach(function(b){b.classList.toggle('sel',b.dataset.t===t)});discPreview()}
 function openDisc(){
   if(!cartItems().length)return;
   $('#discVal').value=S.disc?S.disc.val:'';
   setDiscType(S.disc?S.disc.type:'pct');
   $('#mDisc').classList.add('show');
+}
+
+/* ---------- stamp offers ---------- */
+var offSel={type:null,item:null};
+function openOffer(){
+  if(!cartItems().length)return;
+  offSel=S.offer?{type:S.offer.type,item:S.offer.item}:{type:null,item:null};
+  renderOffer();
+  $('#mOffer').classList.add('show');
+}
+function renderOffer(){
+  var items=cartItems(),pick='',msg='',ok=false;
+  document.querySelectorAll('#offType button').forEach(function(b){b.classList.toggle('sel',b.dataset.o===offSel.type)});
+  if(offSel.type==='2S'){
+    var meals=items.filter(function(i){return isMeal(i.name)});
+    if(!meals.length)msg='Add the bowl or panini they want first.';
+    else{
+      if(!meals.some(function(i){return i.name===offSel.item}))offSel.item=meals[0].name;
+      pick=meals.map(function(i){return '<button data-i="'+esc(i.name)+'"'+(i.name===offSel.item?' class="sel"':'')+'>'+esc(i.name)+'<br><small>'+R(i.price)+'</small></button>'}).join('');
+      msg='Free: '+offSel.item+' ('+R(MAP[offSel.item].price)+')';ok=true;
+    }
+  }else if(offSel.type==='1S'){
+    offSel.item=CAKE;
+    if(!MAP[CAKE])msg=CAKE+' is not on the menu.';
+    else{
+      var units=items.reduce(function(a,i){return a+i.qty},0),hasCake=!!S.cart[CAKE];
+      if(units-(hasCake?1:0)<1)msg='1 Stamp needs at least one paid item. Add their order first.';
+      else{msg='Free: '+CAKE+' ('+R(MAP[CAKE].price)+')'+(hasCake?'':'. It will be added to the cart.');ok=true}
+    }
+  }else msg='Choose the stamp count on their card.';
+  $('#offPick').innerHTML=pick?'<div class="modes" style="grid-template-columns:1fr 1fr">'+pick+'</div>':'';
+  $('#offMsg').textContent=msg;$('#offApply').disabled=!ok;
 }
 
 /* ---------- receipt modal ---------- */
@@ -648,14 +723,18 @@ function renderOrders(){
   }).join(''):'<div class="empty">No orders yet</div>';
 }
 function stats(list){
-  var live=list.filter(function(o){return !o.void}),by={},items={},total=0,tax=0,disc=0,discN=0;
+  var live=list.filter(function(o){return !o.void}),by={},items={},total=0,tax=0,disc=0,discN=0,offers={'2S':{n:0,amt:0},'1S':{n:0,amt:0}};
   live.forEach(function(o){
     total+=o.total;tax+=o.tax;if(o.disc){disc+=o.disc;discN++}
+    if(o.offer&&offers[o.offer]){offers[o.offer].n++;offers[o.offer].amt+=o.offVal||0}
     var b=by[o.mode]||(by[o.mode]={n:0,amt:0});b.n++;b.amt+=o.total;
-    o.items.forEach(function(i){var k=i.name+'|'+i.price,x=items[k]||(items[k]={name:i.name,price:i.price,qty:0,amt:0});x.qty+=i.qty;x.amt+=i.qty*i.price});
+    o.items.forEach(function(i){
+      var k=i.name+'|'+i.price,x=items[k]||(items[k]={name:i.name,price:i.price,qty:0,free:0,amt:0}),f=(o.offer&&o.offItem===i.name)?1:0;
+      x.qty+=i.qty;x.free+=f;x.amt+=(i.qty-f)*i.price;
+    });
   });
   var arr=Object.keys(items).map(function(k){return items[k]}).sort(function(a,b){return b.qty-a.qty||a.name.localeCompare(b.name)});
-  return {count:live.length,voids:list.length-live.length,total:total,tax:tax,disc:disc,discN:discN,by:by,items:arr,live:live};
+  return {count:live.length,voids:list.length-live.length,total:total,tax:tax,disc:disc,discN:discN,offers:offers,by:by,items:arr,live:live};
 }
 function renderSummary(){
   var d=dayOptions(sumDay||dayKey(Date.now()));sumDay=d.sel;$('#sumDay').innerHTML=d.html;
@@ -664,12 +743,13 @@ function renderSummary(){
   modes.forEach(function(m){var b=s.by[m]||{n:0,amt:0};h+='<div class="kpi"><span>'+m+' ('+b.n+')</span><b>'+R(b.amt)+'</b></div>'});
   if(s.tax)h+='<div class="kpi"><span>GST in total</span><b>'+R(s.tax)+'</b></div>';
   if(s.disc)h+='<div class="kpi"><span>Discounts ('+s.discN+')</span><b>'+R(s.disc)+'</b></div>';
+  [['2S','2 Stamp meals'],['1S','1 Stamp cakes']].forEach(function(t){var x=s.offers[t[0]];if(x.n)h+='<div class="kpi"><span>'+t[1]+' ('+x.n+')</span><b>'+R(x.amt)+'</b></div>'});
   h+='<div class="kpi"><span>Voided</span><b>'+s.voids+'</b></div></div>';
-  var iq=0,ia=0;
-  h+='<div class="card"><table><thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr></thead><tbody>'+
-    (s.items.length?s.items.map(function(i){iq+=i.qty;ia+=i.amt;return '<tr><td>'+esc(i.name)+'</td><td class="r">'+i.qty+'</td><td class="r">'+R(i.price)+'</td><td class="r">'+R(i.amt)+'</td></tr>'}).join(''):'<tr><td colspan="4" class="muted">No sales</td></tr>')+
-    '</tbody><tfoot><tr><td>Items total</td><td class="r">'+iq+'</td><td></td><td class="r">'+R(ia)+'</td></tr></tfoot></table>'+
-    (ia!==s.total?'<p class="muted">Items total is at menu prices. It differs from Total collected by discounts, GST added on top and/or round-off.</p>':'')+'</div>';
+  var iq=0,ifr=0,ia=0;
+  h+='<div class="card"><table><thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Free</th><th class="r">Rate</th><th class="r">Amount</th></tr></thead><tbody>'+
+    (s.items.length?s.items.map(function(i){iq+=i.qty;ifr+=i.free;ia+=i.amt;return '<tr><td>'+esc(i.name)+'</td><td class="r">'+i.qty+'</td><td class="r">'+(i.free||'')+'</td><td class="r">'+R(i.price)+'</td><td class="r">'+R(i.amt)+'</td></tr>'}).join(''):'<tr><td colspan="5" class="muted">No sales</td></tr>')+
+    '</tbody><tfoot><tr><td>Items total</td><td class="r">'+iq+'</td><td class="r">'+(ifr||'')+'</td><td></td><td class="r">'+R(ia)+'</td></tr></tfoot></table>'+
+    (ia!==s.total?'<p class="muted">Items total is at menu prices. Free (stamp offer) items are not in Amount. It differs from Total collected by discounts, GST added on top and/or round-off.</p>':'')+'</div>';
   $('#sumBody').innerHTML=h;
 }
 function summaryText(){
@@ -683,30 +763,32 @@ function summaryText(){
   ['UPI','Card','Cash'].forEach(function(m){var b=s.by[m]||{n:0,amt:0};out.push(pad(m+' ('+b.n+')',M(b.amt),W))});
   if(s.tax)out.push(pad('GST in total',M(s.tax),W));
   if(s.disc)out.push(pad('Discounts ('+s.discN+')','-'+M(s.disc),W));
+  [['2S','2 Stamp meals'],['1S','1 Stamp cakes']].forEach(function(t){var x=s.offers[t[0]];if(x.n)out.push(pad(t[1]+' ('+x.n+')',M(x.amt),W))});
   out.push(pad('TOTAL','Rs '+M(s.total),W));
   out.push(L);
   out.push('ITEMS SOLD');
-  s.items.forEach(function(i){wrap(ascii(i.name),W).forEach(function(x){out.push(x)});out.push(pad('  '+i.qty+' x '+M(i.price),M(i.amt),W))});
+  s.items.forEach(function(i){wrap(ascii(i.name),W).forEach(function(x){out.push(x)});out.push(pad('  '+i.qty+' x '+M(i.price)+(i.free?' ('+i.free+' free)':''),M(i.amt),W))});
   out.push(L);
   return out.join('\n');
 }
 function csvEsc(v){v=v==null?'':String(v);return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
 function csv(rows){return rows.map(function(r){return r.map(csvEsc).join(',')}).join('\r\n')+'\r\n'}
 function itemsCsv(){
-  var s=stats(ordersFor(sumDay)),rows=[['Item','Qty','Rate','Amount']];
-  s.items.forEach(function(i){rows.push([i.name,i.qty,M(i.price),M(i.amt)])});
-  rows.push([]);rows.push(['Orders',s.count]);rows.push(['Total collected','',  '',M(s.total)]);
-  ['UPI','Card','Cash'].forEach(function(m){var b=s.by[m]||{n:0,amt:0};rows.push([m+' ('+b.n+' orders)','','',M(b.amt)])});
-  if(s.tax)rows.push(['GST in total','','',M(s.tax)]);
-  if(s.disc)rows.push(['Discounts ('+s.discN+' orders)','','','-'+M(s.disc)]);
+  var s=stats(ordersFor(sumDay)),rows=[['Item','Qty','Free','Rate','Amount']];
+  s.items.forEach(function(i){rows.push([i.name,i.qty,i.free,M(i.price),M(i.amt)])});
+  rows.push([]);rows.push(['Orders',s.count]);rows.push(['Total collected','','','',M(s.total)]);
+  ['UPI','Card','Cash'].forEach(function(m){var b=s.by[m]||{n:0,amt:0};rows.push([m+' ('+b.n+' orders)','','','',M(b.amt)])});
+  if(s.tax)rows.push(['GST in total','','','',M(s.tax)]);
+  if(s.disc)rows.push(['Discounts ('+s.discN+' orders)','','','','-'+M(s.disc)]);
+  [['2S','2 Stamp meals given free'],['1S','1 Stamp cakes given free']].forEach(function(t){var x=s.offers[t[0]];if(x.n)rows.push([t[1]+' ('+x.n+')','','','',M(x.amt)])});
   download('items-'+(sumDay==='all'?'all':sumDay)+'.csv',csv(rows),'text/csv');
 }
 function ordersCsv(){
-  var s=stats(ordersFor(sumDay)),rows=[['Order No','Date','Time','Item','Qty','Rate','Line Amount','Order Discount','Order Taxable','Order GST','Round Off','Order Total','GST %','Payment Mode','Reference']];
+  var s=stats(ordersFor(sumDay)),rows=[['Order No','Date','Time','Item','Qty','Rate','Line Amount','Order Discount','Offer','Offer Value','Order Taxable','Order GST','Round Off','Order Total','GST %','Payment Mode','Reference']];
   s.live.forEach(function(o){
     var d=new Date(o.ts),date=dayKey(o.ts),time=two(d.getHours())+':'+two(d.getMinutes());
     o.items.forEach(function(i,ix){
-      rows.push([o.no,date,time,i.name,i.qty,M(i.price),M(i.qty*i.price)].concat(ix===0?[M(o.disc||0),M(o.taxable),M(o.tax),M(o.round),M(o.total),o.gst,o.mode,o.ref||'']:['','','','','','','','']));
+      rows.push([o.no,date,time,i.name,i.qty,M(i.price),M(i.qty*i.price)].concat(ix===0?[M(o.disc||0),o.offer==='2S'?'2 Stamp':o.offer==='1S'?'1 Stamp':'',M(o.offVal||0),M(o.taxable),M(o.tax),M(o.round),M(o.total),o.gst,o.mode,o.ref||'']:['','','','','','','','','','']));
     });
   });
   download('orders-'+(sumDay==='all'?'all':sumDay)+'.csv',csv(rows),'text/csv');
@@ -753,9 +835,19 @@ function openOv(id){document.getElementById(id).classList.add('show')}
 function closeAll(){document.querySelectorAll('.ov.show,.modal.show').forEach(function(e){e.classList.remove('show')})}
 $('#menu').addEventListener('click',function(e){var b=e.target.closest('.item');if(b)setQty(b.dataset.n,1)});
 $('#lines').addEventListener('click',function(e){var b=e.target.closest('.qb');if(b)setQty(b.dataset.n,+b.dataset.d)});
-$('#bClear').addEventListener('click',function(){if(!cartItems().length)return;if(confirm('Clear the cart?')){S.cart={};S.disc=null;save();renderMenu();renderCart()}});
+$('#bClear').addEventListener('click',function(){if(!cartItems().length)return;if(confirm('Clear the cart?')){S.cart={};S.disc=null;S.offer=null;save();renderMenu();renderCart()}});
 $('#charge').addEventListener('click',openPay);
 $('#bDisc').addEventListener('click',openDisc);
+$('#bOffer').addEventListener('click',openOffer);
+$('#offType').addEventListener('click',function(e){var b=e.target.closest('button');if(b){offSel.type=b.dataset.o;offSel.item=null;renderOffer()}});
+$('#offPick').addEventListener('click',function(e){var b=e.target.closest('button');if(b){offSel.item=b.dataset.i;renderOffer()}});
+$('#offApply').addEventListener('click',function(){
+  if(!offSel.type||!offSel.item)return;
+  if(offSel.type==='1S'&&!S.cart[CAKE])S.cart[CAKE]=1;
+  S.offer={type:offSel.type,item:offSel.item};save();renderMenu();renderCart();$('#mOffer').classList.remove('show');
+});
+$('#offRemove').addEventListener('click',function(){S.offer=null;save();renderCart();$('#mOffer').classList.remove('show')});
+$('#offCancel').addEventListener('click',function(){$('#mOffer').classList.remove('show')});
 $('#discType').addEventListener('click',function(e){var b=e.target.closest('button');if(b)setDiscType(b.dataset.t)});
 $('#discVal').addEventListener('input',discPreview);
 $('#discApply').addEventListener('click',function(){S.disc=readDisc();save();renderCart();$('#mDisc').classList.remove('show')});
@@ -813,7 +905,7 @@ $('#sClear').addEventListener('click',function(){
   exportBackup();
   setTimeout(function(){
     if(confirm('A backup file was just downloaded.\n\nDelete ALL '+S.orders.length+' orders on this device and restart numbering at 1?')){
-      S.orders=[];S.nextNo=1;S.cart={};S.disc=null;save();renderAll();fillSettings();toast('Orders cleared');
+      S.orders=[];S.nextNo=1;S.cart={};S.disc=null;S.offer=null;save();renderAll();fillSettings();toast('Orders cleared');
     }
   },700);
 });
