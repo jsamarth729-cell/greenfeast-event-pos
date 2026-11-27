@@ -23,20 +23,26 @@ that orders are still there after you close and reopen Chrome. If they aren't, u
 > If you change `index.html` after hosting it, change `VERSION` in `sw.js` too (e.g. `gfpos-v2`),
 > otherwise the tab keeps showing the old copy.
 
-## Printer setup (58 mm Bluetooth, Android)
+## Printer setup (3-inch / 80 mm thermal)
 
-1. Pair the printer in Android Bluetooth settings.
-2. Install **RawBT** from the Play Store. In RawBT, choose the printer and print its test page.
-3. In the app: Settings → *Print using: RawBT app*, *Paper width: 58 mm*. Optionally tick
-   *Print automatically when an order is saved* and *kitchen copy*.
-4. The first time you print, Chrome may ask to open RawBT. Allow it.
+The app sends plain text. How it reaches the printer depends on the device.
+
+**Android phone:** pair the printer in Bluetooth settings, install **RawBT** from the Play Store,
+pick the printer and paper 80 mm in RawBT, print RawBT's test page. In the app: Settings →
+*Print using: RawBT app*, *Paper width: 80 mm*. Allow Chrome to open RawBT the first time.
+
+**Windows laptop:** Windows must see the printer as a printer. Easiest is a USB cable plus the
+printer's Windows driver (often called "POS-80"). Over Bluetooth, pair it, install the driver and
+point it at the Bluetooth COM port. Print a Windows test page first. In the app: *Print using:
+System print dialog*, *80 mm*. In Chrome's print dialog choose the thermal printer, Margins: None,
+Scale: Default, and untick Headers and footers.
 
 Receipts use "Rs" rather than the ₹ sign, because most thermal printers can't print ₹.
 
 ## Tonight's checklist (27 Nov)
 
 1. Settings: business name, address/event line, GSTIN and GST % (or 0), whether menu prices
-   already include GST, order prefix, footer. Paste the event menu (`Name, Price`, `# Section`).
+   already include GST, bill prefix (EV2811-; change it for every future event), footer. Paste the event menu (`Name, Price`, `# Section`).
    Save, and check that no lines were skipped.
 2. *Print price list*: this checks the printer, and it's your Plan C sheet.
 3. Do a ₹1-style test order end to end: Charge → Pine Labs Payments app → Save → receipt prints.
@@ -47,6 +53,9 @@ Receipts use "Rs" rather than the ₹ sign, because most thermal printers can't 
 
 ## During the event
 
+- **Discount** (in the cart): % or ₹ off this bill before GST. It shows on the receipt and in the summary.
+- Every bill prints a **kitchen copy** (KOT) as a second slip. Turn it off in Settings if not needed.
+- The receipt and kitchen copy carry a **Token** number (the bill serial). Call orders by token.
 - **Charge** shows the amount in large text. Type it on the Pine Labs machine and wait for the success slip.
   Only then tap **Payment received · Save** (UPI is preselected; Card/Cash are one tap).
 - A wrong bill? Orders → **Void** (it stays visible, marked VOID, and is left out of totals).
