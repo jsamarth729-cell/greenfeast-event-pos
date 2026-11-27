@@ -63,6 +63,16 @@ Receipts use "Rs" rather than the ₹ sign, because most thermal printers can't 
 - Keep only **one** browser tab of the app open.
 - Every few hours: Summary → **Backup (JSON)**.
 
+## Manager PIN and records
+
+- The first time you open **Settings**, the app asks you to create a 4-8 digit manager PIN. The PIN is needed to
+  open Settings, void or restore a bill, restore a backup, and clear all orders.
+- The PIN is stored scrambled on this device only. If you forget it, it cannot be reset from inside the app.
+- Settings → *Activity log* lists every void, restore, clear, settings save, backup and wrong PIN, with the time.
+- After every 25 bills, a yellow bar asks you to download a backup. Do it: it protects the bills if the browser data is cleared.
+- If the app ever shows a red "Something went wrong" bar, tap **Download emergency backup**, then reload.
+  Settings → Restore from backup accepts that file.
+
 ## End of day
 
 Summary shows order count, totals by UPI/Card/Cash, GST, and items sold.
