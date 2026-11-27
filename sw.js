@@ -1,0 +1,25 @@
+// Offline cache for Event POS. Bump VERSION whenever index.html changes,
+// otherwise the tab keeps showing the old copy.
+var VERSION = 'gfpos-v1';
+var FILES = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
+
+self.addEventListener('install', function (e) {
+  e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(FILES); }));
+  self.skipWaiting();
+});
+self.addEventListener('activate', function (e) {
+  e.waitUntil(caches.keys().then(function (keys) {
+    return Promise.all(keys.filter(function (k) { return k !== VERSION; }).map(function (k) { return caches.delete(k); }));
+  }).then(function () { return self.clients.claim(); }));
+});
+// Cache first: the app opens instantly even on a dead hotspot.
+self.addEventListener('fetch', function (e) {
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(function (hit) {
+    return hit || fetch(e.request).then(function (res) {
+      var copy = res.clone();
+      caches.open(VERSION).then(function (c) { c.put(e.request, copy); });
+      return res;
+    }).catch(function () { return caches.match('./index.html'); });
+  }));
+});
