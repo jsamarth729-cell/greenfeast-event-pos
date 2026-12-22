@@ -101,6 +101,16 @@ tfoot td{font-weight:700}
 #bkbar{display:none;align-items:center;gap:10px;background:#fff3cd;color:#5c4400;padding:8px 12px;font-weight:600}
 #bkbar span{flex:1}
 #bkbar .btn{padding:8px 14px;background:#5c4400;color:#fff}
+#cpbar{display:none;align-items:center;gap:10px;background:#e7eefb;color:#1c3d73;padding:8px 12px;font-weight:600}
+#cpbar.bad{background:#fbe9e7;color:var(--red)}
+#cpbar span{flex:1}
+#cpbar .btn{padding:8px 14px}
+#cartActs{display:grid;grid-template-columns:1fr 1fr}
+#cpCode{text-transform:uppercase;font-size:24px;font-weight:700;letter-spacing:.08em;text-align:center}
+#cpMsg{font-size:17px;min-height:48px;white-space:pre-line}
+#cpMsg.good{color:var(--g);font-weight:700}
+.ord .i div.cpn{color:var(--g);white-space:normal}
+.ord .i div.cpn.bad{color:var(--red);font-weight:700}
 #mPin{z-index:50}
 #sLog{font-size:13px;max-height:260px;overflow:auto;margin-top:6px;color:var(--mut)}
 #sLog div{padding:4px 0;border-bottom:1px solid var(--line)}
@@ -132,6 +142,7 @@ tfoot td{font-weight:700}
   </header>
   <div id="warn"></div>
   <div id="bkbar"><span id="bkText"></span><button class="btn" id="bkBtn">Download backup</button></div>
+  <div id="cpbar"><span id="cpText"></span><button class="btn" id="cpBtn"></button></div>
   <main>
     <section id="menu"></section>
     <aside id="cart">
@@ -139,7 +150,7 @@ tfoot td{font-weight:700}
       <div id="tot">
         <div id="totRows"></div>
         <button class="btn pri wide" id="charge" disabled>Charge</button>
-        <div class="acts"><button class="btn" id="bOffer" disabled>Stamp offer</button><button class="btn" id="bDisc" disabled>Discount</button><button class="btn red" id="bClear">Clear cart</button></div>
+        <div class="acts" id="cartActs"><button class="btn" id="bCoupon" disabled>Coupon</button><button class="btn" id="bOffer" disabled>Stamp offer</button><button class="btn" id="bDisc" disabled>Discount</button><button class="btn red" id="bClear">Clear cart</button></div>
       </div>
     </aside>
   </main>
@@ -214,6 +225,20 @@ tfoot td{font-weight:700}
   </div>
 </div></div>
 
+<!-- Coupon -->
+<div class="modal" id="mCoupon"><div class="box">
+  <h3 style="margin:0 0 4px">Coupon</h3>
+  <div class="hint" style="text-align:left">10% off, up to &#8377;100. One coupon per bill.</div>
+  <input class="f" id="cpCode" placeholder="WF-XXXXX" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" maxlength="14">
+  <div class="msg" id="cpMsg"></div>
+  <button class="btn wide" id="cpOffline" style="display:none">Manager: apply without checking</button>
+  <div class="acts" style="margin-top:14px">
+    <button class="btn red" id="cpRemove">Remove</button>
+    <button class="btn" id="cpCancel">Cancel</button>
+    <button class="btn pri" id="cpGo">Check</button>
+  </div>
+</div></div>
+
 <!-- Receipt -->
 <div class="modal" id="mRc"><div class="box">
   <pre class="rc" id="rcText"></pre>
@@ -261,6 +286,7 @@ tfoot td{font-weight:700}
         <div><label for="sPhone">Phone (optional)</label><input class="f" id="sPhone" inputmode="tel"></div>
       </div>
       <label for="sAddr">Address (required on a GST tax invoice)</label><input class="f" id="sAddr">
+      <label for="sEvent">Event line on the receipt (optional)</label><input class="f" id="sEvent" maxlength="80">
       <div class="two">
         <div><label for="sGstin">GSTIN (optional)</label><input class="f" id="sGstin" style="text-transform:uppercase"></div>
         <div><label for="sGst">GST % (0 = no GST lines)</label><input class="f" id="sGst" type="number" inputmode="decimal" step="0.5" min="0"></div>
@@ -296,6 +322,14 @@ tfoot td{font-weight:700}
       </div>
       <p class="muted" style="margin:6px 0 0">Cut on the left: raise the left margin by 1. Cut on the right: lower the text width by 2. Then print the alignment test again.</p>
       <div class="btns"><button class="btn" id="sAlign">Save &amp; print alignment test</button></div>
+    </div>
+    <div class="card">
+      <h3>Coupons</h3>
+      <label for="sKey">Staff key</label>
+      <input class="f" id="sKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <p class="muted" style="margin:6px 0 0">Kept only on this device. It is never in backups, CSV files, receipts or the activity log.</p>
+      <div class="btns"><button class="btn" id="sKeyTest">Test connection</button><button class="btn red" id="sKeyDel">Remove key</button></div>
+      <div class="msg" id="sKeyMsg"></div>
     </div>
     <div class="card">
       <h3>Event menu</h3>
@@ -357,14 +391,18 @@ tfoot td{font-weight:700}
 'use strict';
 var KEY='gfpos.v1';
 var IS_ANDROID=/Android/i.test(navigator.userAgent);
-var APP_VERSION='10';
+var APP_VERSION='11';
+/* Coupons. The staff key lives under its own storage key, outside S, so no backup or export can contain it. */
+var COUPON_URL='https://script.google.com/macros/s/AKfycbxidhGakEeg9WJ2RJiEF1NHxxe39ucRVKtCTfr7wOchZfDEVT1LRsUwLW3MJuhnM7rVoQ/exec';
+var COUPON_OUTLET='Winter Flea',COUPON_PCT=10,COUPON_CAP=10000; // cap in paise
+var CKEY='gfpos.couponKey';
 var DEF_ADDR='3/24, Jawahar Nagar, Jaipur Bypass, Jaipur, Rajasthan 302004';
 var DEF={
   sv:2,
-  settings:{biz:'Green Feast',addr:DEF_ADDR,phone:'',gstin:'08EGCPR0910Q1Z0',fssai:'',gst:5,incl:true,prefix:'EV2811-',footer:'Thank you! Visit again.',
+  settings:{biz:'Green Feast',addr:DEF_ADDR,phone:'',gstin:'08EGCPR0910Q1Z0',fssai:'',event:'',gst:5,incl:true,prefix:'EV2811-',footer:'Thank you! Visit again.',
     printVia:IS_ANDROID?'rawbt':'system',width:36,autoPrint:false,kot:true,pl:4.5,pw:68},
   menuText:'# Bowls & Panini\nUmami Soba Bowl, 349\nBurrito Bowl, 349\nBurmese Khao Suey Bowl, 399\nP4 - Peri Peri Paneer Panini, 349\n# Drinks & Dessert\nHot Cocoa Core, 249\nCocoa Core, 249\nBlue Mind, 249\nOrange Quinoa Cake, 149',
-  orders:[],nextNo:1,cart:{},disc:null,offer:null,pinHash:'',log:[],bkSeq:1
+  orders:[],nextNo:1,cart:{},disc:null,offer:null,coupon:null,pinHash:'',log:[],bkSeq:1
 };
 var S, MENU=[], MAP={}, BAD=[], storageOk=true;
 
@@ -406,6 +444,7 @@ function normalize(x){
   }
   if(!x.disc||!(x.disc.val>0)||(x.disc.type!=='pct'&&x.disc.type!=='amt'))x.disc=null;
   if(!x.offer||(x.offer.type!=='2S'&&x.offer.type!=='1S')||typeof x.offer.item!=='string')x.offer=null;
+  if(!x.coupon||!couponCode(x.coupon.code))x.coupon=null;
   if(!(x.sv>=2)){
     // v1 -> v2: replace old defaults only, never a value the user typed
     if(!x.settings.addr)x.settings.addr=DEF_ADDR;
@@ -470,7 +509,8 @@ function offerItem(items,off){
   return null;
 }
 function offerValid(items,off){return !!offerItem(items,off)}
-function calc(items,d,off){
+// cp: coupon on the cart. It comes off after any stamp offer / discount, before GST, capped at COUPON_CAP.
+function calc(items,d,off,cp){
   var st=S.settings;
   var sum=items.reduce(function(a,i){return a+i.price*i.qty},0);
   // Stamp offer: one unit of off.item is free. It comes off first; a manual discount applies to the rest.
@@ -478,7 +518,9 @@ function calc(items,d,off){
   var base=sum-offVal,disc=0;
   if(d&&d.val>0)disc=d.type==='pct'?Math.round(base*Math.min(d.val,100)/100):Math.round(d.val*100);
   disc=Math.max(0,Math.min(disc,base));
-  var net=base-disc;
+  var coup=0,capped=false;
+  if(cp){coup=Math.round((base-disc)*COUPON_PCT/100);if(coup>COUPON_CAP){coup=COUPON_CAP;capped=true}}
+  var net=base-disc-coup,exCoup=0;
   var p=parseFloat(st.gst)||0,incl=!!st.incl,taxable=net,tax=0,total=net,exSum=0,exDisc=0,offEx=offVal;
   if(p>0){
     if(incl){
@@ -487,13 +529,15 @@ function calc(items,d,off){
       items.forEach(function(i){exSum+=exRate(i.price,p)*i.qty});
       offEx=offOk?exRate(offPrice,p):0;
       if(disc)exDisc=d.type==='pct'?Math.round((exSum-offEx)*Math.min(d.val,100)/100):Math.round(disc*100/(100+p));
-      taxable=exSum-offEx-exDisc;tax=net-taxable;
+      if(coup)exCoup=capped?Math.round(coup*100/(100+p)):Math.round((exSum-offEx-exDisc)*COUPON_PCT/100);
+      taxable=exSum-offEx-exDisc-exCoup;tax=net-taxable;
       if(net===0){exDisc=exSum-offEx;taxable=0;tax=0} // fully free bill: no paise left over from rounding
     }
     else{tax=Math.round(net*p/100);total=net+tax}
   }
   var rounded=Math.round(total/100)*100;
   return {sum:sum,disc:disc,discLabel:disc?discLabel(d):'',taxable:taxable,tax:tax,round:rounded-total,total:rounded,gst:p,incl:incl,exSum:exSum,exDisc:exDisc,
+    coup:coup,exCoup:exCoup,coupCap:capped,
     offer:offOk?off.type:'',offItem:offOk?offIt.name:'',offVal:offVal,offEx:offEx};
 }
 function exRate(price,p){return Math.round(price*100/(100+p))}
@@ -519,6 +563,7 @@ function header(W){
   var st=S.settings,o=[];
   wrap(ascii(st.biz||'').toUpperCase(),W).forEach(function(x){o.push(center(x,W))});
   if(st.addr)wrap(ascii(st.addr),W).forEach(function(x){o.push(center(x,W))});
+  if(st.event)wrap(ascii(st.event),W).forEach(function(x){o.push(center(x,W))});
   if(st.phone)o.push(center('Ph: '+ascii(st.phone),W));
   return o;
 }
@@ -546,9 +591,13 @@ function receiptText(o){
     if(f)out.push(pad('  1 x '+M(0),M(0),W));
   });
   out.push(L);
+  if(o.disc||o.coup)out.push(pad('Item total',M(o.ex?o.exSum-(o.offEx||0):o.sum-(o.offVal||0)),W));
   if(o.disc){
-    out.push(pad('Item total',M(o.ex?o.exSum-(o.offEx||0):o.sum-(o.offVal||0)),W));
     out.push(pad('Discount ('+o.discLabel+(o.ex&&o.discLabel.indexOf('Rs')===0?' incl GST':'')+')','-'+M(o.ex?o.exDisc:o.disc),W));
+  }
+  if(o.coup){
+    out.push(pad('Coupon '+ascii(o.coupon.code)+(o.coupCap?'':' ('+COUPON_PCT+'%)'),'-'+M(o.ex?o.exCoup:o.coup),W));
+    if(o.coupCap)out.push('  Max Rs '+(o.coup/100)+' off'+(o.ex?' incl GST':''));
   }
   if(o.gst>0){
     var c=Math.round(o.tax/2),s=o.tax-c,h=String(o.gst/2);
@@ -642,7 +691,7 @@ function renderMenu(){
   }).join('');
 }
 function renderCart(){
-  var items=cartItems(),c=calc(items,S.disc,S.offer),el=$('#lines');
+  var items=cartItems(),c=calc(items,S.disc,S.offer,S.coupon),el=$('#lines');
   el.innerHTML=items.length?items.map(function(i){
     var n=esc(i.name);
     return '<div class="line"><div class="nm"><b>'+n+'</b><span>'+R(i.price)+' each</span></div>'+
@@ -654,6 +703,7 @@ function renderCart(){
     rows+='<div class="row"><span>'+qty+' item'+(qty>1?'s':'')+'</span><span>'+R(c.sum)+'</span></div>';
     if(c.offVal)rows+='<div class="row"><span>'+(c.offer==='2S'?'2 Stamp':'1 Stamp')+' free: '+esc(c.offItem)+'</span><span>-'+R(c.offVal)+'</span></div>';
     if(c.disc)rows+='<div class="row"><span>Discount ('+esc(c.discLabel)+')</span><span>-'+R(c.disc)+'</span></div>';
+    if(c.coup)rows+='<div class="row"><span>Coupon '+esc(S.coupon.code)+(c.coupCap?' (max '+R(c.coup)+')':' ('+COUPON_PCT+'%)')+(S.coupon.offline?' · not checked':'')+'</span><span>-'+R(c.coup)+'</span></div>';
     if(c.gst>0&&!c.incl)rows+='<div class="row"><span>GST '+c.gst+'%</span><span>'+R(c.tax)+'</span></div>';
     if(c.round)rows+='<div class="row"><span>Round off</span><span>'+R(c.round)+'</span></div>';
     rows+='<div class="row big"><span>Total</span><span>'+R(c.total)+'</span></div>';
@@ -662,9 +712,10 @@ function renderCart(){
   $('#totRows').innerHTML=rows;
   var b=$('#charge');b.disabled=!items.length;b.textContent=items.length?'Charge '+R(c.total):'Charge';
   var db=$('#bDisc');db.disabled=!items.length;db.textContent=S.disc?'Discount: '+discLabel(S.disc):'Discount';
+  var cb=$('#bCoupon');cb.disabled=!items.length;cb.textContent=S.coupon?S.coupon.code:'Coupon';
   var ob=$('#bOffer');ob.disabled=!items.length;ob.textContent=S.offer?(S.offer.type==='2S'?'2 Stamp':'1 Stamp')+' applied':'Stamp offer';
 }
-function renderAll(){renderHeader();renderBk();renderMenu();renderCart()}
+function renderAll(){renderHeader();renderBk();renderCp();renderMenu();renderCart()}
 function renderBk(){
   var since=S.nextNo-(S.bkSeq||1),bb=$('#bkbar');
   if(since>=25){$('#bkText').textContent=since+' bills since the last backup. Download one now so they are safe if the browser data is cleared.';bb.style.display='flex'}
@@ -674,7 +725,7 @@ function setQty(name,d){
   if(!MAP[name])return;
   var q=(S.cart[name]||0)+d;
   if(q<=0)delete S.cart[name];else S.cart[name]=q;
-  if(!cartItems().length)S.disc=null;
+  if(!cartItems().length){S.disc=null;S.coupon=null}
   if(S.offer&&!offerValid(cartItems(),S.offer)){S.offer=null;toast('Stamp offer removed: the cart changed')}
   save();renderMenu();renderCart();
 }
@@ -683,7 +734,7 @@ function setQty(name,d){
 var selMode='UPI',busy=false;
 function openPay(){
   var items=cartItems();if(!items.length)return;
-  var tot=calc(items,S.disc,S.offer).total,zero=tot===0;
+  var tot=calc(items,S.disc,S.offer,S.coupon).total,zero=tot===0;
   $('#payAmt').textContent=R(tot);
   $('#payRef').value='';$('#cashGiven').value='';$('#cashChange').textContent='';$('#custName').value='';$('#custPhone').value='';
   // A fully free bill (stamp offer): nothing to collect, so no Pine Labs step and no payment mode to pick
@@ -699,7 +750,7 @@ function setMode(m){
   $('#cashBox').style.display=m==='Cash'?'block':'none';
 }
 function updateChange(){
-  var tot=calc(cartItems(),S.disc,S.offer).total,g=Math.round((parseFloat($('#cashGiven').value)||0)*100),el=$('#cashChange');
+  var tot=calc(cartItems(),S.disc,S.offer,S.coupon).total,g=Math.round((parseFloat($('#cashGiven').value)||0)*100),el=$('#cashChange');
   if(!g){el.textContent='';return}
   el.textContent=g>=tot?'Return to customer: '+R(g-tot):'Short by '+R(tot-g);
   el.style.color=g>=tot?'var(--g)':'var(--red)';
@@ -708,12 +759,17 @@ function finalize(){
   if(busy)return;
   var items=cartItems();if(!items.length)return;
   busy=true;$('#paySave').disabled=true;
-  var c=calc(items,S.disc,S.offer),seq=S.nextNo;
+  var c=calc(items,S.disc,S.offer,S.coupon),seq=S.nextNo;
   var o={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),seq:seq,no:S.settings.prefix+two3(seq),ts:Date.now(),
     items:items,sum:c.sum,disc:c.disc,discLabel:c.discLabel,offer:c.offer,offItem:c.offItem,offVal:c.offVal,offEx:c.offEx,ex:c.incl&&c.gst>0?1:0,exSum:c.exSum,exDisc:c.exDisc,taxable:c.taxable,tax:c.tax,round:c.round,total:c.total,gst:c.gst,incl:c.incl,
     mode:c.total===0?'Offer':selMode,ref:c.total===0?'':$('#payRef').value.trim(),void:false,
     cname:$('#custName').value.replace(/\s+/g,' ').trim().slice(0,40),cphone:$('#custPhone').value.replace(/[^\d+]/g,'').slice(0,15)}; // both optional
   if(selMode==='Cash'){var g=Math.round((parseFloat($('#cashGiven').value)||0)*100);if(g)o.cash=g}
+  if(c.coup){
+    // st: pending (to be marked used on the server) / used / problem. sent: a request went out and its result is not known.
+    o.coup=c.coup;o.exCoup=c.exCoup;o.coupCap=c.coupCap?1:0;
+    o.coupon={code:S.coupon.code,offline:S.coupon.offline?1:0,st:'pending',sent:0,err:''};
+  }
   // NOT saved yet: the bill screen is a preview. It is saved only on "Bill" / "Bill and Print";
   // "Back" returns to the cart with nothing saved and no bill number used.
   pending=o;busy=false;
@@ -725,10 +781,11 @@ function commitBill(print){
   if(!pending)return;
   var o=pending;pending=null;
   o.seq=S.nextNo;o.no=S.settings.prefix+two3(o.seq);o.ts=Date.now(); // number and time are fixed at the moment of saving
-  S.orders.push(o);S.nextNo=o.seq+1;S.cart={};S.disc=null;S.offer=null;save();
+  S.orders.push(o);S.nextNo=o.seq+1;S.cart={};S.disc=null;S.offer=null;S.coupon=null;save();
   $('#mRc').classList.remove('show');
   renderAll();
   if(!storageOk)alert('WARNING: bill '+o.no+' could NOT be saved on this device (browser storage is full or blocked).\n\nGo to Summary > Backup (JSON) right now, before the next bill.');
+  if(o.coupon)setTimeout(flushCoupons,0); // the bill is already saved; this runs in the background
   if(print||S.settings.autoPrint)printText(jobText(o));
 }
 
@@ -770,6 +827,163 @@ function renderOffer(){
   }else msg='Choose the stamp count on their card.';
   $('#offPick').innerHTML=pick?'<div class="modes" style="grid-template-columns:1fr 1fr">'+pick+'</div>':'';
   $('#offMsg').textContent=msg;$('#offApply').disabled=!ok;
+}
+
+/* ---------- coupons ---------- */
+function couponCode(v){
+  var c=String(v==null?'':v).toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(c.length===7&&c.slice(0,2)==='WF')c=c.slice(2);
+  return c.length===5?'WF-'+c:'';
+}
+function getKey(){try{return localStorage.getItem(CKEY)||''}catch(e){return ''}}
+function setKey(k){try{if(k)localStorage.setItem(CKEY,k);else localStorage.removeItem(CKEY);return true}catch(e){return false}}
+// Always resolves, never throws: anything that is not a clear reply from the server becomes {ok:false,error:'net'}.
+function couponCall(body,ms){
+  return new Promise(function(res){
+    var ctl=window.AbortController?new AbortController():null,done=false,t;
+    function fin(j){if(done)return;done=true;clearTimeout(t);res(j)}
+    function net(){fin({ok:false,error:'net'})}
+    t=setTimeout(function(){net();if(ctl)ctl.abort()},ms);
+    try{
+      fetch(COUPON_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body),signal:ctl?ctl.signal:undefined})
+        .then(function(r){return r.text()}).then(function(x){
+          var j=JSON.parse(x);
+          if(j&&(j.ok===true||(j.ok===false&&typeof j.error==='string')))fin(j);else net();
+        }).catch(net);
+    }catch(e){net()}
+  });
+}
+function usedText(j){
+  var d=j.usedAt?new Date(j.usedAt):null,w=d&&!isNaN(d)?fmtTime(d.getTime()):String(j.usedAt||'').slice(0,40);
+  return (j.billNo?' on bill '+String(j.billNo).slice(0,30):'')+(w?' ('+w+')':'');
+}
+// A bill on this device that already holds the code. A voided bill whose code was never sent does not count.
+function couponBill(code){return S.orders.filter(function(o){return o.coupon&&o.coupon.code===code&&!(o.void&&o.coupon.st==='pending'&&!o.coupon.sent)})[0]||null}
+
+var cpTok=0,cpOk=''; // cpOk: the code that was just checked and is valid
+function cpShow(msg,cls,offline){var m=$('#cpMsg');m.textContent=msg;m.className='msg'+(cls?' '+cls:'');$('#cpOffline').style.display=offline?'':'none'}
+function cpReset(){cpTok++;cpOk='';$('#cpGo').textContent='Check';$('#cpGo').disabled=false;cpShow('')}
+function openCoupon(){
+  if(!cartItems().length)return;
+  cpReset();$('#cpCode').value=S.coupon?S.coupon.code:'';
+  if(S.coupon)cpShow(S.coupon.code+' is on this bill. Type another code to change it.');
+  $('#cpRemove').disabled=!S.coupon;
+  $('#mCoupon').classList.add('show');
+  if(!S.coupon)setTimeout(function(){$('#cpCode').focus()},50);
+}
+function closeCoupon(){cpTok++;$('#mCoupon').classList.remove('show')}
+function cpReplaces(){return S.disc?'\nThis replaces the discount on this bill.':S.offer?'\nThis replaces the stamp offer on this bill.':''}
+function cpPlain(j){
+  var e=j.error;
+  if(e==='not_found')return 'Not a valid code. Check the spelling (0 and O, 1 and I look alike).';
+  if(e==='already_used')return 'Already used'+usedText(j)+'. No discount.';
+  if(e==='expired')return 'This coupon has expired. No discount.';
+  if(e==='bad_request')return 'The code was not accepted. Check it and try again.';
+  return '';
+}
+function checkCoupon(){
+  var code=couponCode($('#cpCode').value);
+  if(!code){cpShow('A code is WF- and 5 letters or numbers. Check it and try again.','bad');return}
+  $('#cpCode').value=code;
+  var b=couponBill(code);
+  if(b){cpShow('Already used on this tablet, on bill '+b.no+'. No discount.','bad');return}
+  var key=getKey();
+  if(!key){cpShow('Coupons are not set up on this tablet. A manager must add the staff key in Settings.','bad',true);return}
+  cpReset();var tok=cpTok;
+  $('#cpGo').disabled=true;cpShow('Checking '+code+'...');
+  couponCall({action:'check',code:code,key:key},12000).then(function(j){
+    if(tok!==cpTok)return; // closed, or the code was changed, while waiting
+    $('#cpGo').disabled=false;
+    if(j.ok&&j.used)j={ok:false,error:'already_used',usedAt:j.usedAt,billNo:j.billNo};
+    if(j.ok){
+      cpOk=code;$('#cpGo').textContent='Apply';
+      cpShow('Valid'+(j.name?' · '+String(j.name).slice(0,40):'')+'\nSaves '+R(calc(cartItems(),null,null,{code:code}).coup)+cpReplaces(),'good');
+      return;
+    }
+    var t=cpPlain(j);
+    if(t)cpShow(t,'bad');
+    else if(j.error==='not_allowed')cpShow('The staff key on this tablet is wrong. A manager must fix it in Settings.','bad',true);
+    else if(j.error==='busy')cpShow('The coupon server is busy. Tap Check again.','bad',true);
+    else cpShow('No reply from the coupon server. Check the internet and tap Check again.\nIf it still fails, write down '+code+' and call a manager.','bad',true);
+  });
+}
+function applyCoupon(code,offline){
+  if(!cartItems().length)return;
+  S.coupon={code:code,offline:!!offline};S.disc=null;S.offer=null;
+  save();renderCart();closeCoupon();
+  toast(offline?code+' applied without checking':code+' applied');
+}
+// Coupon and discount / stamp offer cannot be combined.
+function dropCoupon(what){
+  if(!S.coupon)return true;
+  if(!confirm('This bill has coupon '+S.coupon.code+'. It cannot be combined with a '+what+'.\n\nRemove the coupon and use the '+what+' instead?'))return false;
+  S.coupon=null;return true;
+}
+
+/* Marking coupons used. The queue is the saved bills themselves (coupon.st 'pending'), so it survives a reload. */
+function pendingCoupons(){return S.orders.filter(function(o){return o.coupon&&o.coupon.st==='pending'&&!(o.void&&!o.coupon.sent)})}
+function problemCoupons(){return S.orders.filter(function(o){return o.coupon&&o.coupon.st==='problem'&&!o.coupon.ack})}
+var flushing=false;
+function sameBill(a,b){return String(a==null?'':a).trim().toUpperCase()===String(b).trim().toUpperCase()}
+function flushCoupons(){
+  var key=getKey(),o=pendingCoupons()[0];
+  if(flushing||!o||!key||navigator.onLine===false){renderCp();return}
+  flushing=true;
+  var id=o.id,before=o.coupon.sent;
+  o.coupon.sent=1;save();
+  couponCall({action:'redeem',code:o.coupon.code,key:key,billNo:o.no,billValue:o.total/100,outlet:COUPON_OUTLET},20000).then(function(j){
+    flushing=false;
+    var x=S.orders.filter(function(y){return y.id===id})[0],more=false;
+    if(x&&x.coupon&&x.coupon.st==='pending'){
+      var c=x.coupon;c.err=j.ok?'':j.error;
+      if(j.ok||(j.error==='already_used'&&sameBill(j.billNo,x.no))){c.st='used';more=true} // same bill: an earlier try had gone through
+      else if(['already_used','not_found','expired','bad_request'].indexOf(j.error)>=0){
+        c.st='problem';more=true;
+        c.note=j.error==='already_used'?'already used'+usedText(j):j.error==='not_found'?'not a real code':j.error==='expired'?'expired':'refused by the coupon server';
+        logAct('Coupon problem',x.no+', '+c.code+': '+c.note);
+      }else if(j.error!=='net')c.sent=before; // the server answered and did nothing
+      save();refreshOpen();
+    }
+    renderCp();
+    if(more)flushCoupons();
+  });
+}
+function refreshOpen(){
+  if($('#oOrders').classList.contains('show'))renderOrders();
+  if($('#oSummary').classList.contains('show'))renderSummary();
+}
+function renderCp(){
+  var bar=$('#cpbar'),bad=problemCoupons(),wait=pendingCoupons().filter(function(o){return o.coupon.err||!getKey()}),t='',btn='';
+  if(bad.length){
+    t='Coupon problem on bill '+bad[0].no+': '+bad[0].coupon.code+' was '+bad[0].coupon.note+'.'+(bad.length>1?' And '+(bad.length-1)+' more.':'')+' Tell the manager.';btn='Show';
+  }else if(wait.length){
+    t=wait.length+(wait.length>1?' coupons':' coupon')+' not yet marked used. ';
+    t+=!getKey()?'A manager must add the staff key in Settings.':wait[0].coupon.err==='not_allowed'?'The staff key is wrong. A manager must fix it in Settings.':'Bills are saved. This retries by itself when the internet is back.';btn='Retry now';
+  }
+  bar.style.display=t?'flex':'none';bar.classList.toggle('bad',!!bad.length);
+  $('#cpText').textContent=t;$('#cpBtn').textContent=btn;
+}
+function couponStatus(c){return c.st==='used'?'Marked used':c.st==='problem'?'PROBLEM: '+(c.note||''):'Not yet marked used'}
+function couponLost(){var n=pendingCoupons().length;return n?'\n\nWARNING: '+n+' coupon(s) are not yet marked used on the server. Connect to the internet and wait for them first, or they could be used again.':''}
+function keyMsg(t,bad){var m=$('#sKeyMsg');m.textContent=t;m.className='msg'+(bad?' bad':'')}
+function fillKey(){$('#sKey').value='';$('#sKey').placeholder=getKey()?'Key saved. Type here only to replace it.':'Type the staff key';$('#sKeyDel').disabled=!getKey();keyMsg('')}
+function saveKey(k){
+  if(!setKey(k)){keyMsg('The key could not be saved on this device.',true);return false}
+  logAct(k?'Coupon staff key saved':'Coupon staff key removed','');save();fillKey();renderCp();flushCoupons();return true;
+}
+function testKey(){
+  var typed=$('#sKey').value.trim(),key=typed||getKey();
+  if(!key){keyMsg('Type the staff key first.',true);return}
+  keyMsg('Testing...');$('#sKeyTest').disabled=true;
+  // only a check, on a code that does not exist: nothing can be marked used
+  couponCall({action:'check',code:'WF-00000',key:key},15000).then(function(j){
+    $('#sKeyTest').disabled=false;
+    if(j.ok||['not_found','already_used','expired'].indexOf(j.error)>=0){if(!typed||saveKey(typed))keyMsg('Connected. The staff key works'+(typed?' and is saved.':'.'))}
+    else if(j.error==='not_allowed')keyMsg('Connected, but the staff key is wrong.'+(typed?' It was not saved.':''),true);
+    else if(j.error==='busy')keyMsg('The coupon server is busy. Try again.',true);
+    else if(j.error==='net')keyMsg('No reply from the coupon server. Check the internet.',true);
+    else keyMsg('Unexpected reply from the coupon server ('+String(j.error).slice(0,40)+').',true);
+  });
 }
 
 /* ---------- receipt modal ---------- */
@@ -821,7 +1035,8 @@ function validOrder(o){
   return !!o&&typeof o==='object'&&typeof o.id==='string'&&/^[a-z0-9]+$/i.test(o.id)&&typeof o.no==='string'&&Number.isInteger(o.seq)&&o.seq>0&&
     typeof o.ts==='number'&&isFinite(o.ts)&&typeof o.mode==='string'&&Array.isArray(o.items)&&o.items.length>0&&
     o.items.every(function(i){return !!i&&typeof i.name==='string'&&Number.isInteger(i.price)&&i.price>=0&&Number.isInteger(i.qty)&&i.qty>0})&&
-    ['sum','taxable','tax','round','total'].every(function(k){return Number.isInteger(o[k])});
+    ['sum','taxable','tax','round','total'].every(function(k){return Number.isInteger(o[k])})&&
+    (!o.coupon||(!!couponCode(o.coupon.code)&&Number.isInteger(o.coup)));
 }
 function backupProblem(d){
   if(!d||typeof d!=='object')return 'it is not an Event POS backup file.';
@@ -849,15 +1064,16 @@ function renderOrders(){
   var list=ordersFor(ordDay).slice().reverse();
   $('#ordList').innerHTML=list.length?list.map(function(o){
     return '<div class="ord'+(o.void?' void':'')+'"><div class="i"><b>'+esc(o.no)+'</b>'+(o.cname?' '+esc(o.cname):'')+'<span class="tag">'+esc(o.mode)+'</span>'+(o.void?'<span class="tag v">VOID</span>':'')+
-      '<div>'+fmtTime(o.ts)+' · '+o.items.map(function(i){return i.qty+'× '+esc(i.name)}).join(', ')+'</div></div>'+
-      '<b class="a">'+R(o.total)+'</b><button class="btn" data-rc="'+esc(o.id)+'">Receipt</button>'+
+      '<div>'+fmtTime(o.ts)+' · '+o.items.map(function(i){return i.qty+'× '+esc(i.name)}).join(', ')+'</div>'+
+      (o.coupon?'<div class="cpn'+(o.coupon.st==='problem'?' bad':'')+'">Coupon '+esc(o.coupon.code)+' -'+R(o.coup)+' · '+esc(couponStatus(o.coupon))+(o.coupon.offline?' · applied without checking':'')+'</div>':'')+'</div>'+
+      '<b class="a">'+R(o.total)+'</b>'+(o.coupon&&o.coupon.st==='problem'&&!o.coupon.ack?'<button class="btn" data-ack="'+esc(o.id)+'">Mark seen</button>':'')+'<button class="btn" data-rc="'+esc(o.id)+'">Receipt</button>'+
       '<button class="btn'+(o.void?'':' red')+'" data-void="'+esc(o.id)+'">'+(o.void?'Restore':'Void')+'</button></div>';
   }).join(''):'<div class="empty">No orders yet</div>';
 }
 function stats(list){
-  var live=list.filter(function(o){return !o.void}),by={},items={},total=0,tax=0,disc=0,discN=0,offers={'2S':{n:0,amt:0},'1S':{n:0,amt:0}};
+  var live=list.filter(function(o){return !o.void}),by={},items={},total=0,tax=0,disc=0,discN=0,coup=0,coupN=0,offers={'2S':{n:0,amt:0},'1S':{n:0,amt:0}};
   live.forEach(function(o){
-    total+=o.total;tax+=o.tax;if(o.disc){disc+=o.disc;discN++}
+    total+=o.total;tax+=o.tax;if(o.disc){disc+=o.disc;discN++}if(o.coup){coup+=o.coup;coupN++}
     if(o.offer&&offers[o.offer]){offers[o.offer].n++;offers[o.offer].amt+=o.offVal||0}
     var b=by[o.mode]||(by[o.mode]={n:0,amt:0});b.n++;b.amt+=o.total;
     o.items.forEach(function(i){
@@ -866,7 +1082,7 @@ function stats(list){
     });
   });
   var arr=Object.keys(items).map(function(k){return items[k]}).sort(function(a,b){return b.qty-a.qty||a.name.localeCompare(b.name)});
-  return {count:live.length,voids:list.length-live.length,total:total,tax:tax,disc:disc,discN:discN,offers:offers,by:by,items:arr,live:live};
+  return {count:live.length,voids:list.length-live.length,total:total,tax:tax,disc:disc,discN:discN,coup:coup,coupN:coupN,offers:offers,by:by,items:arr,live:live};
 }
 function renderSummary(){
   var d=dayOptions(sumDay||dayKey(Date.now()));sumDay=d.sel;$('#sumDay').innerHTML=d.html;
@@ -875,13 +1091,14 @@ function renderSummary(){
   modes.forEach(function(m){var b=s.by[m]||{n:0,amt:0};h+='<div class="kpi"><span>'+m+' ('+b.n+')</span><b>'+R(b.amt)+'</b></div>'});
   if(s.tax)h+='<div class="kpi"><span>GST in total</span><b>'+R(s.tax)+'</b></div>';
   if(s.disc)h+='<div class="kpi"><span>Discounts ('+s.discN+')</span><b>'+R(s.disc)+'</b></div>';
+  if(s.coup)h+='<div class="kpi"><span>Coupons ('+s.coupN+')</span><b>'+R(s.coup)+'</b></div>';
   [['2S','2 Stamp meals'],['1S','1 Stamp cakes']].forEach(function(t){var x=s.offers[t[0]];if(x.n)h+='<div class="kpi"><span>'+t[1]+' ('+x.n+')</span><b>'+R(x.amt)+'</b></div>'});
   h+='<div class="kpi"><span>Voided</span><b>'+s.voids+'</b></div></div>';
   var iq=0,ifr=0,ia=0;
   h+='<div class="card"><table><thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Free</th><th class="r">Rate</th><th class="r">Amount</th></tr></thead><tbody>'+
     (s.items.length?s.items.map(function(i){iq+=i.qty;ifr+=i.free;ia+=i.amt;return '<tr><td>'+esc(i.name)+'</td><td class="r">'+i.qty+'</td><td class="r">'+(i.free||'')+'</td><td class="r">'+R(i.price)+'</td><td class="r">'+R(i.amt)+'</td></tr>'}).join(''):'<tr><td colspan="5" class="muted">No sales</td></tr>')+
     '</tbody><tfoot><tr><td>Items total</td><td class="r">'+iq+'</td><td class="r">'+(ifr||'')+'</td><td></td><td class="r">'+R(ia)+'</td></tr></tfoot></table>'+
-    (ia!==s.total?'<p class="muted">Items total is at menu prices. Free (stamp offer) items are not in Amount. It differs from Total collected by discounts, GST added on top and/or round-off.</p>':'')+'</div>';
+    (ia!==s.total?'<p class="muted">Items total is at menu prices. Free (stamp offer) items are not in Amount. It differs from Total collected by discounts, coupons, GST added on top and/or round-off.</p>':'')+'</div>';
   $('#sumBody').innerHTML=h;
 }
 function summaryText(){
@@ -895,6 +1112,7 @@ function summaryText(){
   ['UPI','Card','Cash'].forEach(function(m){var b=s.by[m]||{n:0,amt:0};out.push(pad(m+' ('+b.n+')',M(b.amt),W))});
   if(s.tax)out.push(pad('GST in total',M(s.tax),W));
   if(s.disc)out.push(pad('Discounts ('+s.discN+')','-'+M(s.disc),W));
+  if(s.coup)out.push(pad('Coupons ('+s.coupN+')','-'+M(s.coup),W));
   [['2S','2 Stamp meals'],['1S','1 Stamp cakes']].forEach(function(t){var x=s.offers[t[0]];if(x.n)out.push(pad(t[1]+' ('+x.n+')',M(x.amt),W))});
   out.push(pad('TOTAL','Rs '+M(s.total),W));
   out.push(L);
@@ -917,15 +1135,16 @@ function itemsCsv(){
   ['UPI','Card','Cash'].forEach(function(m){var b=s.by[m]||{n:0,amt:0};rows.push([m+' ('+b.n+' orders)','','','',M(b.amt)])});
   if(s.tax)rows.push(['GST in total','','','',M(s.tax)]);
   if(s.disc)rows.push(['Discounts ('+s.discN+' orders)','','','','-'+M(s.disc)]);
+  if(s.coup)rows.push(['Coupons ('+s.coupN+' orders)','','','','-'+M(s.coup)]);
   [['2S','2 Stamp meals given free'],['1S','1 Stamp cakes given free']].forEach(function(t){var x=s.offers[t[0]];if(x.n)rows.push([t[1]+' ('+x.n+')','','','',M(x.amt)])});
   download('items-'+(sumDay==='all'?'all':sumDay)+'.csv',csv(rows),'text/csv');
 }
 function ordersCsv(){
-  var s=stats(ordersFor(sumDay)),rows=[['Order No','Date','Time','Item','Qty','Rate','Line Amount','Order Discount','Offer','Offer Value','Order Taxable','Order GST','Round Off','Order Total','GST %','Payment Mode','Reference','Customer','Phone']];
+  var s=stats(ordersFor(sumDay)),rows=[['Order No','Date','Time','Item','Qty','Rate','Line Amount','Order Discount','Offer','Offer Value','Order Taxable','Order GST','Round Off','Order Total','GST %','Payment Mode','Reference','Customer','Phone','Coupon Code','Coupon Discount','Coupon Status']];
   s.live.forEach(function(o){
     var d=new Date(o.ts),date=dayKey(o.ts),time=two(d.getHours())+':'+two(d.getMinutes());
     o.items.forEach(function(i,ix){
-      rows.push([o.no,date,time,i.name,i.qty,M(i.price),M(i.qty*i.price)].concat(ix===0?[M(o.disc||0),o.offer==='2S'?'2 Stamp':o.offer==='1S'?'1 Stamp':'',M(o.offVal||0),M(o.taxable),M(o.tax),M(o.round),M(o.total),o.gst,o.mode,o.ref||'',o.cname||'',o.cphone||'']:['','','','','','','','','','','','']));
+      rows.push([o.no,date,time,i.name,i.qty,M(i.price),M(i.qty*i.price)].concat(ix===0?[M(o.disc||0),o.offer==='2S'?'2 Stamp':o.offer==='1S'?'1 Stamp':'',M(o.offVal||0),M(o.taxable),M(o.tax),M(o.round),M(o.total),o.gst,o.mode,o.ref||'',o.cname||'',o.cphone||'',o.coupon?o.coupon.code:'',M(o.coup||0),o.coupon?couponStatus(o.coupon):'']:['','','','','','','','','','','','','','','']));
     });
   });
   download('orders-'+(sumDay==='all'?'all':sumDay)+'.csv',csv(rows),'text/csv');
@@ -934,7 +1153,7 @@ function ordersCsv(){
 /* ---------- settings ---------- */
 function fillSettings(){
   var st=S.settings;
-  $('#sBiz').value=st.biz;$('#sPhone').value=st.phone;$('#sAddr').value=st.addr;$('#sGstin').value=st.gstin;$('#sFssai').value=st.fssai||'';
+  $('#sBiz').value=st.biz;$('#sPhone').value=st.phone;$('#sAddr').value=st.addr;$('#sGstin').value=st.gstin;$('#sFssai').value=st.fssai||'';$('#sEvent').value=st.event||'';fillKey();
   $('#sGst').value=st.gst||0;$('#sIncl').checked=!!st.incl;$('#sPrefix').value=st.prefix;$('#sFooter').value=st.footer;
   $('#sPrintVia').value=st.printVia;$('#sWidth').value=String(st.width);$('#sAuto').checked=!!st.autoPrint;$('#sKot').checked=!!st.kot;$('#sPl').value=st.pl;$('#sPw').value=st.pw;
   $('#sMenu').value=S.menuText;menuMsg();
@@ -948,7 +1167,8 @@ function menuMsg(){
 }
 function saveSettings(){
   var st=S.settings;
-  st.biz=$('#sBiz').value.trim();st.phone=$('#sPhone').value.trim();st.addr=$('#sAddr').value.trim();
+  st.biz=$('#sBiz').value.trim();st.phone=$('#sPhone').value.trim();st.addr=$('#sAddr').value.trim();st.event=$('#sEvent').value.trim();
+  if($('#sKey').value.trim()&&!saveKey($('#sKey').value.trim()))return;
   st.gstin=$('#sGstin').value.trim().toUpperCase();st.fssai=$('#sFssai').value.trim();st.gst=Math.max(0,parseFloat($('#sGst').value)||0);st.incl=$('#sIncl').checked;
   st.prefix=$('#sPrefix').value.trim();st.footer=$('#sFooter').value.trim();
   st.printVia=$('#sPrintVia').value;st.width=+$('#sWidth').value||32;st.autoPrint=$('#sAuto').checked;st.kot=$('#sKot').checked;
@@ -974,14 +1194,14 @@ function openOv(id){document.getElementById(id).classList.add('show')}
 function closeAll(){document.querySelectorAll('.ov.show,.modal.show').forEach(function(e){e.classList.remove('show')})}
 $('#menu').addEventListener('click',function(e){var b=e.target.closest('.item');if(b)setQty(b.dataset.n,1)});
 $('#lines').addEventListener('click',function(e){var b=e.target.closest('.qb');if(b)setQty(b.dataset.n,+b.dataset.d)});
-$('#bClear').addEventListener('click',function(){if(!cartItems().length)return;if(confirm('Clear the cart?')){S.cart={};S.disc=null;S.offer=null;save();renderMenu();renderCart()}});
+$('#bClear').addEventListener('click',function(){if(!cartItems().length)return;if(confirm('Clear the cart?')){S.cart={};S.disc=null;S.offer=null;S.coupon=null;save();renderMenu();renderCart()}});
 $('#charge').addEventListener('click',openPay);
 $('#bDisc').addEventListener('click',openDisc);
 $('#bOffer').addEventListener('click',openOffer);
 $('#offType').addEventListener('click',function(e){var b=e.target.closest('button');if(b){offSel.type=b.dataset.o;offSel.item=null;renderOffer()}});
 $('#offPick').addEventListener('click',function(e){var b=e.target.closest('button');if(b){offSel.item=b.dataset.i;renderOffer()}});
 $('#offApply').addEventListener('click',function(){
-  if(!offSel.type||!offSel.item)return;
+  if(!offSel.type||!offSel.item||!dropCoupon('stamp offer'))return;
   if(offSel.type==='1S'&&!S.cart[CAKE])S.cart[CAKE]=1;
   S.offer={type:offSel.type,item:offSel.item};save();renderMenu();renderCart();$('#mOffer').classList.remove('show');
 });
@@ -989,9 +1209,29 @@ $('#offRemove').addEventListener('click',function(){S.offer=null;save();renderCa
 $('#offCancel').addEventListener('click',function(){$('#mOffer').classList.remove('show')});
 $('#discType').addEventListener('click',function(e){var b=e.target.closest('button');if(b)setDiscType(b.dataset.t)});
 $('#discVal').addEventListener('input',discPreview);
-$('#discApply').addEventListener('click',function(){S.disc=readDisc();save();renderCart();$('#mDisc').classList.remove('show')});
+$('#discApply').addEventListener('click',function(){var d=readDisc();if(d&&!dropCoupon('discount'))return;S.disc=d;save();renderCart();$('#mDisc').classList.remove('show')});
 $('#discRemove').addEventListener('click',function(){S.disc=null;save();renderCart();$('#mDisc').classList.remove('show')});
 $('#discCancel').addEventListener('click',function(){$('#mDisc').classList.remove('show')});
+$('#bCoupon').addEventListener('click',openCoupon);
+$('#cpCode').addEventListener('input',cpReset);
+$('#cpCode').addEventListener('keydown',function(e){if(e.key==='Enter'&&!cpOk)checkCoupon()});
+$('#cpGo').addEventListener('click',function(){if(cpOk)applyCoupon(cpOk,false);else checkCoupon()});
+$('#cpCancel').addEventListener('click',closeCoupon);
+$('#cpRemove').addEventListener('click',function(){S.coupon=null;save();renderCart();closeCoupon()});
+$('#cpOffline').addEventListener('click',function(){
+  var code=couponCode($('#cpCode').value);if(!code)return;
+  cpTok++;
+  askPin('apply coupon '+code+' without checking it',function(){logAct('Coupon applied without checking',code);applyCoupon(code,true)});
+});
+$('#cpBtn').addEventListener('click',function(){
+  if(problemCoupons().length){ordDay='all';renderOrders();openOv('oOrders')}
+  else{toast(navigator.onLine===false?'No internet yet':'Trying again');flushCoupons()}
+});
+$('#sKeyTest').addEventListener('click',testKey);
+$('#sKeyDel').addEventListener('click',function(){if(confirm('Remove the staff key from this device?'))saveKey('')});
+window.addEventListener('online',flushCoupons);
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')flushCoupons()});
+setInterval(flushCoupons,30000);
 $('#modes').addEventListener('click',function(e){var b=e.target.closest('button');if(b)setMode(b.dataset.m)});
 $('#cashGiven').addEventListener('input',updateChange);
 $('#payBack').addEventListener('click',function(){$('#mPay').classList.remove('show')});
@@ -1007,14 +1247,21 @@ $('#ordDay').addEventListener('change',function(){ordDay=this.value;renderOrders
 $('#sumDay').addEventListener('change',function(){sumDay=this.value;renderSummary()});
 $('#ordList').addEventListener('click',function(e){
   var b=e.target.closest('button');if(!b)return;
-  var id=b.dataset.rc||b.dataset.void,o=S.orders.filter(function(x){return x.id===id})[0];if(!o)return;
+  var id=b.dataset.rc||b.dataset.void||b.dataset.ack,o=S.orders.filter(function(x){return x.id===id})[0];if(!o)return;
   if(b.dataset.rc)showReceipt(o,false);
+  else if(b.dataset.ack)askPin('mark the coupon problem on bill '+o.no+' as seen',function(){
+    var x=S.orders.filter(function(y){return y.id===id})[0];if(!x||!x.coupon)return;
+    x.coupon.ack=1;logAct('Coupon problem seen',x.no+', '+x.coupon.code);save();renderOrders();renderCp();
+  });
   else askPin((o.void?'restore':'void')+' bill '+o.no,function(){
     var x=S.orders.filter(function(y){return y.id===id})[0];if(!x)return;
-    if(!confirm((x.void?'Restore':'VOID')+' bill '+x.no+' ('+R(x.total)+')?'+(x.void?'':'\nIt will be left out of the totals. Refund the customer on the Pine Labs machine separately.')))return;
+    var cn='';
+    if(x.coupon&&!x.void)cn=x.coupon.st==='used'?'\n\nCoupon '+x.coupon.code+' STAYS USED. It cannot be given back. For a corrected bill, use the Discount button for the same amount.':
+      x.coupon.st==='pending'?(x.coupon.sent?'\n\nCoupon '+x.coupon.code+' may already be marked used. It cannot be given back.':'\n\nCoupon '+x.coupon.code+' was not marked used yet, so the customer can still use it.'):'';
+    if(!confirm((x.void?'Restore':'VOID')+' bill '+x.no+' ('+R(x.total)+')?'+(x.void?'':'\nIt will be left out of the totals. Refund the customer on the Pine Labs machine separately.')+cn))return;
     x.void=!x.void;if(x.void)x.voidAt=Date.now();
     logAct(x.void?'Bill voided':'Void undone',x.no+', '+R(x.total));
-    save();renderOrders();renderHeader();
+    save();renderOrders();renderHeader();flushCoupons();
   });
 });
 $('#sumPrint').addEventListener('click',function(){printText(summaryText())});
@@ -1040,13 +1287,13 @@ $('#sImport').addEventListener('change',function(){
     var why=backupProblem(d);
     $('#sImport').value='';
     if(why){alert('That file cannot be restored: '+why+'\n\nNothing on this device was changed.');return}
-    if(!confirm('Replace everything on this device with this backup ('+d.orders.length+' bills)?\n\nA backup of the current data downloads first.'))return;
+    if(!confirm('Replace everything on this device with this backup ('+d.orders.length+' bills)?\n\nA backup of the current data downloads first.'+couponLost()))return;
     exportBackup();
     var keepPin=S.pinHash,keepLog=S.log,prevNext=S.nextNo;
     S=normalize(d);
     S.pinHash=keepPin;S.log=keepLog; // the PIN and the activity log always stay with the device
     S.nextNo=Math.max(S.nextNo,prevNext); // never re-issue bill numbers already used on this device
-    S.bkSeq=S.nextNo;S.cart={};S.disc=null;S.offer=null;
+    S.bkSeq=S.nextNo;S.cart={};S.disc=null;S.offer=null;S.coupon=null;
     logAct('Backup restored',f.name+', '+S.orders.length+' bills');
     buildMenu();save();renderAll();fillSettings();toast('Backup restored');
   };
@@ -1058,8 +1305,8 @@ $('#sClear').addEventListener('click',function(){
     exportBackup();
     setTimeout(function(){
       var n=S.orders.length,tot=S.orders.reduce(function(a,o){return a+(o.void?0:o.total)},0),first=S.orders[0].no,last=S.orders[n-1].no;
-      if(confirm('A backup file was just downloaded.\n\nDelete ALL '+n+' bills ('+first+' to '+last+', '+R(tot)+') on this device?\nBill numbers start again at '+S.settings.prefix+'001. Do this only BEFORE the event starts.')){
-        S.orders=[];S.nextNo=1;S.bkSeq=1;S.cart={};S.disc=null;S.offer=null;
+      if(confirm('A backup file was just downloaded.\n\nDelete ALL '+n+' bills ('+first+' to '+last+', '+R(tot)+') on this device?\nBill numbers start again at '+S.settings.prefix+'001. Do this only BEFORE the event starts.'+couponLost())){
+        S.orders=[];S.nextNo=1;S.bkSeq=1;S.cart={};S.disc=null;S.offer=null;S.coupon=null;
         logAct('All orders cleared',n+' bills, '+first+' to '+last+', '+R(tot));
         save();renderAll();fillSettings();toast('Orders cleared');
       }
@@ -1087,7 +1334,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){navigator.
 
 /* ---------- start ---------- */
 storageOk=storageTest();
-load();buildMenu();showWarn();renderAll();
+load();buildMenu();showWarn();renderAll();flushCoupons();
 })();
 </script>
 </body>

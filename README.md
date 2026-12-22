@@ -63,6 +63,20 @@ Receipts use "Rs" rather than the ₹ sign, because most thermal printers can't 
 - Keep only **one** browser tab of the app open.
 - Every few hours: Summary → **Backup (JSON)**.
 
+## Coupons (The Winter Flea)
+
+- Offer: 10% off the bill, up to Rs 100, before GST. One coupon per bill, not combined with a discount or stamp offer.
+- Setup: Settings → *Coupons* → type the staff key → **Test connection**. The key stays on that device only. It is not in
+  backups, CSVs, receipts or the log, so type it again on every tablet. Never put it in this repository.
+- Billing: **Coupon** → type the code → **Check** → **Apply**. The code is marked used only when the bill is saved, after the
+  bill is safely on the device. Preview and Back use nothing up.
+- No internet: write the code down. A manager can apply it with the PIN. It is sent when the internet is back.
+- Blue bar: a coupon is still waiting to be marked used. It retries by itself. Red bar: a coupon was refused after the bill
+  was saved (for example, used on another bill). Tap *Show*, then *Mark seen* with the manager PIN.
+- Voiding a bill does not give a used coupon back.
+- More than one tablet: give each its own bill prefix (e.g. WF1- and WF2-). The same bill number on two tablets would hide a
+  coupon used twice.
+
 ## Manager PIN and records
 
 - The first time you open **Settings**, the app asks you to create a 4-8 digit manager PIN. The PIN is needed to
