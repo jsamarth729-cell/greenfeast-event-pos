@@ -53,8 +53,8 @@ Receipts use "Rs" rather than the ₹ sign, because most thermal printers can't 
 
 ## During the event
 
-- **Discount** (in the cart): % or ₹ off this bill before GST. It shows on the receipt and in the summary.
-- Every bill prints a **kitchen copy** (KOT) as a second slip. Turn it off in Settings if not needed.
+- **Discount** (in the cart, beside Coupon): % or ₹ off the total the customer sees, GST included. It shows on the receipt and in the summary.
+- **Bill and Print** prints the bill and the **kitchen copy** (KOT) together, one after the other. Turn the kitchen copy off in Settings if not needed.
 - The receipt and kitchen copy carry an **Order No** (the bill serial). Call orders out by that number.
 - **Charge** shows the amount in large text. Type it on the Pine Labs machine and wait for the success slip.
   Only then tap **Payment received · Save** (UPI is preselected; Card/Cash are one tap).
@@ -63,9 +63,15 @@ Receipts use "Rs" rather than the ₹ sign, because most thermal printers can't 
 - Keep only **one** browser tab of the app open.
 - Every few hours: Summary → **Backup (JSON)**.
 
+## Event setup (The Winter Flea)
+
+The menu, bill prefix (WF1-), event line, 5% GST included in prices and kitchen copy are in `EVENT` at the top of the script in
+`index.html`. They load once on each device when it gets app version 12, replacing the last event's. Old bills, the PIN and all
+other settings stay. After that, change them in Settings. For the next event, change `EVENT` and give it a new `id`.
+
 ## Coupons (The Winter Flea)
 
-- Offer: 10% off the bill, up to Rs 100, before GST. One coupon per bill, not combined with a discount or stamp offer.
+- Offer: 10% of the total the customer sees (GST included), up to Rs 100. One coupon per bill, not combined with a discount.
 - Setup: Settings → *Coupons* → type the staff key → **Test connection**. The key stays on that device only. It is not in
   backups, CSVs, receipts or the log, so type it again on every tablet. Never put it in this repository.
 - Billing: **Coupon** → type the code → **Check** → **Apply**. The code is marked used only when the bill is saved, after the
