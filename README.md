@@ -76,7 +76,7 @@ other settings stay. After that, change them in Settings. For the next event, ch
   backups, CSVs, receipts or the log, so type it again on every tablet. Never put it in this repository.
 - Billing: **Coupon** → type the code → **Check** → **Apply**. The code is marked used only when the bill is saved, after the
   bill is safely on the device. Preview and Back use nothing up.
-- No internet: write the code down. A manager can apply it with the PIN. It is sent when the internet is back.
+- No internet or no reply: check the code by hand. A manager applies it with the PIN (the button shows at once, or after 4 seconds on a slow connection). It is sent when the internet is back.
 - Blue bar: a coupon is still waiting to be marked used. It retries by itself. Red bar: a coupon was refused after the bill
   was saved (for example, used on another bill). Tap *Show*, then *Mark seen* with the manager PIN.
 - Voiding a bill does not give a used coupon back.
