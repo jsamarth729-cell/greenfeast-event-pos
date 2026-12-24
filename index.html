@@ -558,47 +558,37 @@ function receiptText(o){
   if(o.cphone)out.push(('Phone: '+o.cphone).slice(0,W));
   if(o.void)out.push(center('*** VOID - NOT A VALID BILL ***',W));
   out.push(L);
-  // o.end: discounted bills since app version 14 show menu prices, then the discount as the customer knows it, then the total;
-  // the GST inside that total is listed below it.
-  var end=!!o.end;
   // o.ex: bills saved since rates are shown before GST; older bills reprint as they were issued
   o.items.forEach(function(i){
-    var r=o.ex&&!end?exRate(i.price,o.gst):i.price;
+    var r=o.ex?exRate(i.price,o.gst):i.price;
     var f=(o.offVal&&o.offItem===i.name)?1:0; // stamp offer: one unit printed at 0.00
     wrap(ascii(i.name),W).forEach(function(x){out.push(x)});
     if(i.qty-f>0)out.push(pad('  '+(i.qty-f)+' x '+M(r),M((i.qty-f)*r),W));
     if(f)out.push(pad('  1 x '+M(0),M(0),W));
   });
   out.push(L);
-  if(end){
-    out.push(pad('Item total',M(o.sum),W));
-    if(o.disc)out.push(pad('Discount ('+o.discLabel+')','-'+M(o.disc),W));
-    if(o.coup){
-      out.push(pad('Coupon '+ascii(o.coupon.code)+(o.coupCap?'':' ('+COUPON_PCT+'%)'),'-'+M(o.coup),W));
-      if(o.coupCap)out.push('  '+COUPON_PCT+'% off, max Rs '+(o.coup/100));
-    }
-  }else if(o.disc||o.coup)out.push(pad('Item total',M(o.ex?o.exSum-(o.offEx||0):o.sum-(o.offVal||0)),W));
-  if(o.disc&&!end){
+  if(o.disc||o.coup)out.push(pad('Item total',M(o.ex?o.exSum-(o.offEx||0):o.sum-(o.offVal||0)),W));
+  if(o.disc){
     out.push(pad('Discount ('+o.discLabel+(o.ex&&o.discLabel.indexOf('Rs')===0?' incl GST':'')+')','-'+M(o.ex?o.exDisc:o.disc),W));
   }
-  if(o.coup&&!end){
+  if(o.coup){
     out.push(pad('Coupon '+ascii(o.coupon.code)+(o.coupCap?'':' ('+COUPON_PCT+'%)'),'-'+M(o.ex?o.exCoup:o.coup),W));
-    if(o.coupCap)out.push('  Max Rs '+(o.coup/100)+' off'+(o.ex?' incl GST':''));
+    if(o.coupCap&&!o.saved)out.push('  Max Rs '+(o.coup/100)+' off'+(o.ex?' incl GST':''));
   }
-  function gstLines(){
+  if(o.gst>0){
     var c=Math.round(o.tax/2),s=o.tax-c,h=String(o.gst/2);
     out.push(pad(o.incl?'Taxable value':'Subtotal',M(o.taxable),W));
     out.push(pad('CGST @'+h+'%',M(c),W));
     out.push(pad('SGST @'+h+'%',M(s),W));
   }
-  if(o.gst>0&&!end)gstLines();
   if(o.round)out.push(pad('Round off',(o.round>0?'+':'')+M(o.round),W));
   out.push(pad('TOTAL','Rs '+M(o.total),W));
   if(o.total>0)out.push(pad('Paid by',ascii(o.mode+(o.ref?' '+o.ref:'')),W));
   if(o.cash&&o.cash>o.total)out.push(pad('Cash / change',M(o.cash)+' / '+M(o.cash-o.total),W));
   if(o.gst>0&&o.incl&&!o.ex)out.push(center('(Prices inclusive of GST)',W));
-  if(end){out.push(L);out.push('GST included in the total:');gstLines()}
   out.push(L);
+  // the discount lines above are before GST; this is what the customer saved on the menu price (bills since app version 14)
+  if(o.saved)out.push(center('You saved Rs '+(o.saved%100?M(o.saved):o.saved/100),W));
   if(st.footer)wrap(ascii(st.footer),W).forEach(function(x){out.push(center(x,W))});
   return out.join('\n');
 }
@@ -755,7 +745,7 @@ function finalize(){
     o.coup=c.coup;o.exCoup=c.exCoup;o.coupCap=c.coupCap?1:0;
     o.coupon={code:S.coupon.code,offline:S.coupon.offline?1:0,st:'pending',sent:0,err:''};
   }
-  if(o.ex&&(o.disc||o.coup))o.end=1;
+  if(c.disc||c.coup)o.saved=c.disc+c.coup;
   // NOT saved yet: the bill screen is a preview. It is saved only on "Bill" / "Bill and Print";
   // "Back" returns to the cart with nothing saved and no bill number used.
   pending=o;busy=false;

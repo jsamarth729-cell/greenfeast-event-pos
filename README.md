@@ -54,7 +54,6 @@ Receipts use "Rs" rather than the ₹ sign, because most thermal printers can't 
 ## During the event
 
 - **Discount** (in the cart, beside Coupon): % or ₹ off the total the customer sees, GST included. It shows on the receipt and in the summary.
-  A discounted bill prints menu prices, the full discount and the total, then the GST included in that total.
 - **Bill and Print** prints the bill and the **kitchen copy** (KOT) together, one after the other. Turn the kitchen copy off in Settings if not needed.
 - The receipt and kitchen copy carry an **Order No** (the bill serial). Call orders out by that number.
 - **Charge** shows the amount in large text. Type it on the Pine Labs machine and wait for the success slip.
