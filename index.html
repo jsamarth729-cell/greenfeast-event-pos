@@ -331,7 +331,7 @@ tfoot td{font-weight:700}
         <button class="btn" id="sExport">Download backup</button>
         <button class="btn" id="sImportBtn">Restore from backup</button>
         <input type="file" id="sImport" accept=".json,application/json" hidden>
-        <button class="btn" id="sRenum">Restart numbering, keep bills</button>
+        <button class="btn" id="sTok">Restart order number at 1</button>
         <button class="btn red" id="sClear">Clear all orders &amp; restart numbering</button>
         <button class="btn" id="sPin">Change manager PIN</button>
       </div>
@@ -407,9 +407,6 @@ function toast(t){var el=$('#toast');el.textContent=t;el.style.display='block';c
 function logAct(a,d){S.log.push({ts:Date.now(),a:String(a),d:String(d==null?'':d)});if(S.log.length>500)S.log=S.log.slice(-500)}
 
 /* ---------- storage ---------- */
-// Highest number already used with this bill prefix. Bill numbers must stay unique, so each prefix only ever counts up.
-function maxSeqFor(orders,prefix){return orders.reduce(function(m,o){return o&&o.no===prefix+two3(+o.seq||0)?Math.max(m,+o.seq||0):m},0)}
-function fixNext(x){var m=maxSeqFor(x.orders,x.settings.prefix);if(!(x.nextNo>m))x.nextNo=m+1}
 function normalize(x){
   x=x&&typeof x==='object'?x:clone(DEF);
   x.settings=Object.assign({},DEF.settings,x.settings||{});
@@ -417,7 +414,10 @@ function normalize(x){
   if(!Array.isArray(x.orders))x.orders=[];
   if(!x.cart||typeof x.cart!=='object')x.cart={};
   // never re-issue a bill number that an existing bill already has
-  fixNext(x);
+  var maxSeq=x.orders.reduce(function(m,o){return Math.max(m,+o.seq||0)},0);
+  if(!(x.nextNo>maxSeq))x.nextNo=maxSeq+1;
+  // Order No (token) is only for calling orders out. It can restart any time; the bill number never does.
+  if(!(Number.isInteger(x.nextTok)&&x.nextTok>=1))x.nextTok=x.nextNo;
   if(typeof x.pinHash!=='string')x.pinHash='';
   if(!Array.isArray(x.log))x.log=[];
   if(!(typeof x.bkSeq==='number'&&x.bkSeq>=1&&x.bkSeq<=x.nextNo))x.bkSeq=x.nextNo;
@@ -446,7 +446,6 @@ function normalize(x){
     Object.assign(x.settings,{prefix:EVENT.prefix,event:EVENT.line,gst:5,incl:true,kot:true});
     x.log.push({ts:Date.now(),a:'Event setup loaded',d:EVENT.line});
     x.evt=EVENT.id;
-    fixNext(x);
   }
   return x;
 }
@@ -526,6 +525,8 @@ function cartItems(){
     .map(function(n){return {name:n,price:MAP[n].price,qty:S.cart[n]}});
 }
 
+function tokOf(o){return o.tok||o.seq} // bills before app version 15 used the bill serial
+
 /* ---------- receipt text (fixed width) ---------- */
 function pad(l,r,W){l=String(l);r=String(r);var sp=W-l.length-r.length;if(sp<1){l=l.slice(0,Math.max(0,W-r.length-1));sp=W-l.length-r.length}return l+' '.repeat(Math.max(1,sp))+r}
 function center(s,W){s=String(s);if(s.length>=W)return s.slice(0,W);return ' '.repeat(Math.floor((W-s.length)/2))+s}
@@ -557,7 +558,7 @@ function receiptText(o){
   if(taxInv)out.push(center('SAC: 996331',W));
   out.push(L);
   out.push(pad('Bill No: '+o.no,fmtTime(o.ts).slice(0,8),W));
-  out.push(pad('Order No: '+o.seq,fmtTime(o.ts).slice(9),W));
+  out.push(pad('Order No: '+tokOf(o),fmtTime(o.ts).slice(9),W));
   if(o.cname)out.push(('Customer: '+ascii(o.cname)).slice(0,W));
   if(o.cphone)out.push(('Phone: '+o.cphone).slice(0,W));
   if(o.void)out.push(center('*** VOID - NOT A VALID BILL ***',W));
@@ -599,7 +600,7 @@ function receiptText(o){
 function kotText(o){
   var W=+S.settings.width||32,out=[];
   out.push(center('KITCHEN COPY',W));
-  out.push(center('*** ORDER NO '+o.seq+' ***',W));
+  out.push(center('*** ORDER NO '+tokOf(o)+' ***',W));
   out.push(pad('Bill: '+o.no,fmtTime(o.ts).slice(9),W));
   if(o.cname)out.push(('Name: '+ascii(o.cname)).slice(0,W));
   out.push('='.repeat(W));
@@ -659,7 +660,7 @@ function todayStats(){
 }
 function renderHeader(){
   var ts=todayStats();
-  $('#hTitle').innerHTML=esc(S.settings.biz||'Event POS')+'<small>Next '+esc(S.settings.prefix+two3(S.nextNo))+' · Today '+ts.n+(ts.n===1?' order':' orders')+' · '+R(ts.t)+'</small>';
+  $('#hTitle').innerHTML=esc(S.settings.biz||'Event POS')+'<small>Next order '+S.nextTok+' · Bill '+esc(S.settings.prefix+two3(S.nextNo))+' · Today '+ts.n+(ts.n===1?' order':' orders')+' · '+R(ts.t)+'</small>';
 }
 function two3(n){return String(n).padStart(3,'0')}
 function renderMenu(){
@@ -739,7 +740,7 @@ function finalize(){
   var items=cartItems();if(!items.length)return;
   busy=true;$('#paySave').disabled=true;
   var c=calc(items,S.disc,S.coupon),seq=S.nextNo;
-  var o={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),seq:seq,no:S.settings.prefix+two3(seq),ts:Date.now(),
+  var o={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),seq:seq,tok:S.nextTok,no:S.settings.prefix+two3(seq),ts:Date.now(),
     items:items,sum:c.sum,disc:c.disc,discLabel:c.discLabel,ex:c.incl&&c.gst>0?1:0,exSum:c.exSum,exDisc:c.exDisc,taxable:c.taxable,tax:c.tax,round:c.round,total:c.total,gst:c.gst,incl:c.incl,
     mode:c.total===0?'Offer':selMode,ref:c.total===0?'':$('#payRef').value.trim(),void:false,
     cname:$('#custName').value.replace(/\s+/g,' ').trim().slice(0,40),cphone:$('#custPhone').value.replace(/[^\d+]/g,'').slice(0,15)}; // both optional
@@ -760,6 +761,7 @@ var pending=null;
 function commitBill(print){
   if(!pending)return;
   var o=pending;pending=null;
+  o.tok=S.nextTok;S.nextTok=o.tok+1;
   o.seq=S.nextNo;o.no=S.settings.prefix+two3(o.seq);o.ts=Date.now(); // number and time are fixed at the moment of saving
   S.orders.push(o);S.nextNo=o.seq+1;S.cart={};S.disc=null;S.coupon=null;save();
   $('#mRc').classList.remove('show');
@@ -993,6 +995,7 @@ function validOrder(o){
     typeof o.ts==='number'&&isFinite(o.ts)&&typeof o.mode==='string'&&Array.isArray(o.items)&&o.items.length>0&&
     o.items.every(function(i){return !!i&&typeof i.name==='string'&&Number.isInteger(i.price)&&i.price>=0&&Number.isInteger(i.qty)&&i.qty>0})&&
     ['sum','taxable','tax','round','total'].every(function(k){return Number.isInteger(o[k])})&&
+    (o.tok==null||(Number.isInteger(o.tok)&&o.tok>0))&&
     (!o.coupon||(!!couponCode(o.coupon.code)&&Number.isInteger(o.coup)));
 }
 function backupProblem(d){
@@ -1020,7 +1023,7 @@ function renderOrders(){
   var d=dayOptions(ordDay||dayKey(Date.now()));ordDay=d.sel;$('#ordDay').innerHTML=d.html;
   var list=ordersFor(ordDay).slice().reverse();
   $('#ordList').innerHTML=list.length?list.map(function(o){
-    return '<div class="ord'+(o.void?' void':'')+'"><div class="i"><b>'+esc(o.no)+'</b>'+(o.cname?' '+esc(o.cname):'')+'<span class="tag">'+esc(o.mode)+'</span>'+(o.void?'<span class="tag v">VOID</span>':'')+
+    return '<div class="ord'+(o.void?' void':'')+'"><div class="i"><b>'+esc(o.no)+'</b><span class="tag">Order '+esc(tokOf(o))+'</span>'+(o.cname?' '+esc(o.cname):'')+'<span class="tag">'+esc(o.mode)+'</span>'+(o.void?'<span class="tag v">VOID</span>':'')+
       '<div>'+fmtTime(o.ts)+' · '+o.items.map(function(i){return i.qty+'× '+esc(i.name)}).join(', ')+'</div>'+
       (o.coupon?'<div class="cpn'+(o.coupon.st==='problem'?' bad':'')+'">Coupon '+esc(o.coupon.code)+' -'+R(o.coup)+' · '+esc(couponStatus(o.coupon))+(o.coupon.offline?' · applied without checking':'')+'</div>':'')+'</div>'+
       '<b class="a">'+R(o.total)+'</b>'+(o.coupon&&o.coupon.st==='problem'&&!o.coupon.ack?'<button class="btn" data-ack="'+esc(o.id)+'">Mark seen</button>':'')+'<button class="btn" data-rc="'+esc(o.id)+'">Receipt</button>'+
@@ -1115,7 +1118,7 @@ function fillSettings(){
   $('#sPrintVia').value=st.printVia;$('#sWidth').value=String(st.width);$('#sAuto').checked=!!st.autoPrint;$('#sKot').checked=!!st.kot;$('#sPl').value=st.pl;$('#sPw').value=st.pw;
   $('#sMenu').value=S.menuText;menuMsg();
   $('#sLog').innerHTML=S.log.length?S.log.slice(-40).reverse().map(function(l){return '<div>'+esc(fmtTime(l.ts)+'  '+l.a+(l.d?'  -  '+l.d:''))+'</div>'}).join(''):'<div>No activity yet.</div>';
-  $('#sDataInfo').textContent=S.orders.length+' orders saved on this device. Next bill number: '+S.settings.prefix+two3(S.nextNo)+'. App version '+APP_VERSION+'.';
+  $('#sDataInfo').textContent=S.orders.length+' orders saved on this device. Next bill number: '+S.settings.prefix+two3(S.nextNo)+'. Next order number: '+S.nextTok+'. App version '+APP_VERSION+'.';
 }
 function menuMsg(){
   var n=MENU.reduce(function(a,c){return a+c.items.length},0),el=$('#sMenuMsg');
@@ -1127,7 +1130,7 @@ function saveSettings(){
   st.biz=$('#sBiz').value.trim();st.phone=$('#sPhone').value.trim();st.addr=$('#sAddr').value.trim();st.event=$('#sEvent').value.trim();
   if($('#sKey').value.trim()&&!saveKey($('#sKey').value.trim()))return;
   st.gstin=$('#sGstin').value.trim().toUpperCase();st.fssai=$('#sFssai').value.trim();st.gst=Math.max(0,parseFloat($('#sGst').value)||0);st.incl=$('#sIncl').checked;
-  st.prefix=$('#sPrefix').value.trim();fixNext(S);st.footer=$('#sFooter').value.trim();
+  st.prefix=$('#sPrefix').value.trim();st.footer=$('#sFooter').value.trim();
   st.printVia=$('#sPrintVia').value;st.width=+$('#sWidth').value||32;st.autoPrint=$('#sAuto').checked;st.kot=$('#sKot').checked;
   var pl=parseFloat($('#sPl').value),pw=parseFloat($('#sPw').value);
   st.pl=isFinite(pl)?Math.min(10,Math.max(0,pl)):4.5;st.pw=isFinite(pw)?Math.min(76,Math.max(50,pw)):68;
@@ -1239,9 +1242,9 @@ $('#sImport').addEventListener('change',function(){
     if(why){alert('That file cannot be restored: '+why+'\n\nNothing on this device was changed.');return}
     if(!confirm('Replace everything on this device with this backup ('+d.orders.length+' bills)?\n\nA backup of the current data downloads first.'+couponLost()))return;
     exportBackup();
-    var keepPin=S.pinHash,keepLog=S.log,prevNext=S.nextNo;
+    var keepPin=S.pinHash,keepLog=S.log,prevNext=S.nextNo,keepTok=S.nextTok;
     S=normalize(d);
-    S.pinHash=keepPin;S.log=keepLog; // the PIN and the activity log always stay with the device
+    S.pinHash=keepPin;S.log=keepLog;S.nextTok=keepTok; // the PIN and the activity log always stay with the device
     S.nextNo=Math.max(S.nextNo,prevNext); // never re-issue bill numbers already used on this device
     S.bkSeq=S.nextNo;S.cart={};S.disc=null;S.coupon=null;
     logAct('Backup restored',f.name+', '+S.orders.length+' bills');
@@ -1251,40 +1254,22 @@ $('#sImport').addEventListener('change',function(){
 });
 $('#sClear').addEventListener('click',function(){
   askPin('clear all orders and restart bill numbers',function(){
-    if(!S.orders.length){S.nextNo=1;S.bkSeq=1;logAct('Bill numbering reset','no bills on device');save();renderAll();fillSettings();toast('No orders. Numbering reset to 1.');return}
+    if(!S.orders.length){S.nextNo=1;S.nextTok=1;S.bkSeq=1;logAct('Bill numbering reset','no bills on device');save();renderAll();fillSettings();toast('No orders. Numbering reset to 1.');return}
     exportBackup();
     setTimeout(function(){
       var n=S.orders.length,tot=S.orders.reduce(function(a,o){return a+(o.void?0:o.total)},0),first=S.orders[0].no,last=S.orders[n-1].no;
       if(confirm('A backup file was just downloaded.\n\nDelete ALL '+n+' bills ('+first+' to '+last+', '+R(tot)+') on this device?\nBill numbers start again at '+S.settings.prefix+'001. Do this only BEFORE the event starts.'+couponLost())){
-        S.orders=[];S.nextNo=1;S.bkSeq=1;S.cart={};S.disc=null;S.coupon=null;
+        S.orders=[];S.nextNo=1;S.nextTok=1;S.bkSeq=1;S.cart={};S.disc=null;S.coupon=null;
         logAct('All orders cleared',n+' bills, '+first+' to '+last+', '+R(tot));
         save();renderAll();fillSettings();toast('Orders cleared');
       }
     },700);
   });
 });
-// Restart at 001 without deleting anything. A prefix that already has bills is refused, so no bill number is ever issued twice.
-function freePrefix(){
-  var p=S.settings.prefix;if(p&&!maxSeqFor(S.orders,p))return p;
-  for(var i=0;i<26;i++){p='WF'+String.fromCharCode(65+i)+'-';if(!maxSeqFor(S.orders,p))return p}
-  return '';
-}
-$('#sRenum').addEventListener('click',function(){
-  askPin('restart bill numbers',function(){
-    if(S.orders.length)exportBackup();
-    setTimeout(function(){
-      var p=prompt('Bills are kept. New bills start again at Order No 1.\n\nBill number prefix for the new bills:',freePrefix());
-      if(p===null)return;
-      p=p.trim().toUpperCase().replace(/[^A-Z0-9\-\/]/g,'').slice(0,11);
-      if(!/[A-Z]/.test(p)){alert('The prefix needs at least one letter, for example WFA-.\n\nNothing was changed.');return}
-      if(/[A-Z0-9]$/.test(p))p+='-';
-      if(maxSeqFor(S.orders,p)){alert('There are already bills starting with '+p+' on this device, so numbers would repeat. Use a different prefix.\n\nNothing was changed.');return}
-      var was=S.settings.prefix+two3(S.nextNo);
-      S.settings.prefix=p;S.nextNo=1;S.bkSeq=1;
-      logAct('Numbering restarted, bills kept','next was '+was+', now '+p+two3(1));
-      save();renderAll();fillSettings();toast('Next bill: '+p+two3(1)+'. All bills kept.');
-    },700);
-  });
+$('#sTok').addEventListener('click',function(){
+  if(!confirm('Restart the order number at 1?\n\nOnly the number called out to customers restarts. All bills are kept and the bill number carries on at '+S.settings.prefix+two3(S.nextNo)+'.'))return;
+  logAct('Order number restarted','was '+S.nextTok+', next bill '+S.settings.prefix+two3(S.nextNo));
+  S.nextTok=1;save();renderAll();fillSettings();toast('Next order number is 1. All bills kept.');
 });
 $('#sPin').addEventListener('click',function(){
   if(!S.pinHash){askPin('protect Settings and bills',function(){fillSettings();toast('Manager PIN set')});return}
