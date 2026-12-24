@@ -331,6 +331,7 @@ tfoot td{font-weight:700}
         <button class="btn" id="sExport">Download backup</button>
         <button class="btn" id="sImportBtn">Restore from backup</button>
         <input type="file" id="sImport" accept=".json,application/json" hidden>
+        <button class="btn" id="sRenum">Restart numbering, keep bills</button>
         <button class="btn red" id="sClear">Clear all orders &amp; restart numbering</button>
         <button class="btn" id="sPin">Change manager PIN</button>
       </div>
@@ -374,7 +375,7 @@ tfoot td{font-weight:700}
 'use strict';
 var KEY='gfpos.v1';
 var IS_ANDROID=/Android/i.test(navigator.userAgent);
-var APP_VERSION='14';
+var APP_VERSION='15';
 /* Coupons. The staff key lives under its own storage key, outside S, so no backup or export can contain it. */
 var COUPON_URL='https://script.google.com/macros/s/AKfycbxidhGakEeg9WJ2RJiEF1NHxxe39ucRVKtCTfr7wOchZfDEVT1LRsUwLW3MJuhnM7rVoQ/exec';
 var COUPON_OUTLET='Winter Flea',COUPON_PCT=10,COUPON_CAP=10000; // cap in paise
@@ -406,6 +407,9 @@ function toast(t){var el=$('#toast');el.textContent=t;el.style.display='block';c
 function logAct(a,d){S.log.push({ts:Date.now(),a:String(a),d:String(d==null?'':d)});if(S.log.length>500)S.log=S.log.slice(-500)}
 
 /* ---------- storage ---------- */
+// Highest number already used with this bill prefix. Bill numbers must stay unique, so each prefix only ever counts up.
+function maxSeqFor(orders,prefix){return orders.reduce(function(m,o){return o&&o.no===prefix+two3(+o.seq||0)?Math.max(m,+o.seq||0):m},0)}
+function fixNext(x){var m=maxSeqFor(x.orders,x.settings.prefix);if(!(x.nextNo>m))x.nextNo=m+1}
 function normalize(x){
   x=x&&typeof x==='object'?x:clone(DEF);
   x.settings=Object.assign({},DEF.settings,x.settings||{});
@@ -413,8 +417,7 @@ function normalize(x){
   if(!Array.isArray(x.orders))x.orders=[];
   if(!x.cart||typeof x.cart!=='object')x.cart={};
   // never re-issue a bill number that an existing bill already has
-  var maxSeq=x.orders.reduce(function(m,o){return Math.max(m,+o.seq||0)},0);
-  if(!(x.nextNo>maxSeq))x.nextNo=maxSeq+1;
+  fixNext(x);
   if(typeof x.pinHash!=='string')x.pinHash='';
   if(!Array.isArray(x.log))x.log=[];
   if(!(typeof x.bkSeq==='number'&&x.bkSeq>=1&&x.bkSeq<=x.nextNo))x.bkSeq=x.nextNo;
@@ -443,6 +446,7 @@ function normalize(x){
     Object.assign(x.settings,{prefix:EVENT.prefix,event:EVENT.line,gst:5,incl:true,kot:true});
     x.log.push({ts:Date.now(),a:'Event setup loaded',d:EVENT.line});
     x.evt=EVENT.id;
+    fixNext(x);
   }
   return x;
 }
@@ -1123,7 +1127,7 @@ function saveSettings(){
   st.biz=$('#sBiz').value.trim();st.phone=$('#sPhone').value.trim();st.addr=$('#sAddr').value.trim();st.event=$('#sEvent').value.trim();
   if($('#sKey').value.trim()&&!saveKey($('#sKey').value.trim()))return;
   st.gstin=$('#sGstin').value.trim().toUpperCase();st.fssai=$('#sFssai').value.trim();st.gst=Math.max(0,parseFloat($('#sGst').value)||0);st.incl=$('#sIncl').checked;
-  st.prefix=$('#sPrefix').value.trim();st.footer=$('#sFooter').value.trim();
+  st.prefix=$('#sPrefix').value.trim();fixNext(S);st.footer=$('#sFooter').value.trim();
   st.printVia=$('#sPrintVia').value;st.width=+$('#sWidth').value||32;st.autoPrint=$('#sAuto').checked;st.kot=$('#sKot').checked;
   var pl=parseFloat($('#sPl').value),pw=parseFloat($('#sPw').value);
   st.pl=isFinite(pl)?Math.min(10,Math.max(0,pl)):4.5;st.pw=isFinite(pw)?Math.min(76,Math.max(50,pw)):68;
@@ -1256,6 +1260,29 @@ $('#sClear').addEventListener('click',function(){
         logAct('All orders cleared',n+' bills, '+first+' to '+last+', '+R(tot));
         save();renderAll();fillSettings();toast('Orders cleared');
       }
+    },700);
+  });
+});
+// Restart at 001 without deleting anything. A prefix that already has bills is refused, so no bill number is ever issued twice.
+function freePrefix(){
+  var p=S.settings.prefix;if(p&&!maxSeqFor(S.orders,p))return p;
+  for(var i=0;i<26;i++){p='WF'+String.fromCharCode(65+i)+'-';if(!maxSeqFor(S.orders,p))return p}
+  return '';
+}
+$('#sRenum').addEventListener('click',function(){
+  askPin('restart bill numbers',function(){
+    if(S.orders.length)exportBackup();
+    setTimeout(function(){
+      var p=prompt('Bills are kept. New bills start again at Order No 1.\n\nBill number prefix for the new bills:',freePrefix());
+      if(p===null)return;
+      p=p.trim().toUpperCase().replace(/[^A-Z0-9\-\/]/g,'').slice(0,11);
+      if(!/[A-Z]/.test(p)){alert('The prefix needs at least one letter, for example WFA-.\n\nNothing was changed.');return}
+      if(/[A-Z0-9]$/.test(p))p+='-';
+      if(maxSeqFor(S.orders,p)){alert('There are already bills starting with '+p+' on this device, so numbers would repeat. Use a different prefix.\n\nNothing was changed.');return}
+      var was=S.settings.prefix+two3(S.nextNo);
+      S.settings.prefix=p;S.nextNo=1;S.bkSeq=1;
+      logAct('Numbering restarted, bills kept','next was '+was+', now '+p+two3(1));
+      save();renderAll();fillSettings();toast('Next bill: '+p+two3(1)+'. All bills kept.');
     },700);
   });
 });

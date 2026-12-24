@@ -69,6 +69,9 @@ The menu, bill prefix (WF1-), event line, 5% GST included in prices and kitchen 
 `index.html`. They load once on each device when it gets app version 12, replacing the last event's. Old bills, the PIN and all
 other settings stay. After that, change them in Settings. For the next event, change `EVENT` and give it a new `id`.
 
+To start again at Order No 1 without deleting bills: Settings → **Restart numbering, keep bills**. It needs a bill prefix that has
+no bills yet, because two bills must never share a number.
+
 ## Coupons (The Winter Flea)
 
 - Offer: 10% of the total the customer sees (GST included), up to Rs 100. One coupon per bill, not combined with a discount.
